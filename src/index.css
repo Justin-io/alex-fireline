@@ -1,0 +1,523 @@
+@import "tailwindcss";
+
+/*
+ * ALEX × FIRELINE — Sculpted Cartographic Design System
+ * Strictly Black & White + subtle Sage Gray-Green for terrain + singular Fire Orange.
+ * Smooth continuous curves & fluid liquid spring motion.
+ * ZERO color gradients anywhere.
+ */
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #f5f5f1;
+  --bg-surface: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.86);
+  --bg-subtle: #ededed;
+  --bg-terrain: #e4e8e1;
+  --ink: #0a0b0a;
+  --ink-secondary: #3f453e;
+  --ink-muted: #656d64;
+  --rule: #d5d8d0;
+  --rule-strong: #b2b7ac;
+  --sage: #4a5e49;
+  --sage-strong: #374736;
+  --sage-soft: #e3e9e2;
+  --fire: #ea580c;
+  --fire-strong: #c2410c;
+  --fire-soft: #fdede4;
+  --invert-bg: #0a0b0a;
+  --invert-ink: #f6f6f3;
+  --radius-card: 18px;
+  --radius-inner: 12px;
+  --radius-sheet: 26px;
+  --shadow-soft: 0 10px 30px -18px rgba(10, 11, 10, 0.22);
+  --shadow-float: 0 22px 54px -22px rgba(10, 11, 10, 0.34);
+  --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-liquid: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.44, 0.64, 1);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #070807;
+  --bg-surface: #101210;
+  --bg-glass: rgba(16, 18, 16, 0.86);
+  --bg-subtle: #161916;
+  --bg-terrain: #131813;
+  --ink: #f4f4f0;
+  --ink-secondary: #bcc2ba;
+  --ink-muted: #848d82;
+  --rule: #242923;
+  --rule-strong: #394038;
+  --sage: #8aa288;
+  --sage-strong: #a7bea5;
+  --sage-soft: #1a2119;
+  --fire: #f97316;
+  --fire-strong: #fb923c;
+  --fire-soft: #2b1509;
+  --invert-bg: #f4f4f0;
+  --invert-ink: #080908;
+  --shadow-soft: 0 14px 36px -22px rgba(0, 0, 0, 0.72);
+  --shadow-float: 0 26px 64px -24px rgba(0, 0, 0, 0.86);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--ink);
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    margin: 0;
+    padding: 0;
+    overflow-x: clip;
+    transition:
+      background-color 320ms var(--ease-fluid),
+      color 320ms var(--ease-fluid);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+    letter-spacing: -0.025em;
+  }
+
+  .font-mono,
+  code,
+  pre {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    transition:
+      background-color 220ms var(--ease-fluid),
+      border-color 220ms var(--ease-fluid),
+      color 220ms var(--ease-fluid),
+      transform 220ms var(--ease-spring),
+      box-shadow 260ms var(--ease-fluid),
+      opacity 180ms ease;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.965);
+  }
+
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    border-radius: var(--radius-inner);
+  }
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sculpted Smooth-Curved Surfaces */
+.surface {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-soft);
+  transition:
+    border-color 260ms var(--ease-fluid),
+    background-color 260ms var(--ease-fluid),
+    box-shadow 300ms var(--ease-fluid);
+}
+
+.surface:hover {
+  border-color: var(--rule-strong);
+}
+
+.surface-subtle {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  transition:
+    border-color 260ms var(--ease-fluid),
+    background-color 260ms var(--ease-fluid);
+}
+
+.surface-terrain {
+  background-color: var(--bg-terrain);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  transition:
+    border-color 260ms var(--ease-fluid),
+    background-color 260ms var(--ease-fluid);
+}
+
+.glass-sheet {
+  background-color: var(--bg-glass);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: var(--shadow-float);
+}
+
+/* Fluid Segmented Control with Sliding Liquid Thumb */
+.liquid-segment {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 9999px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--rule);
+}
+
+.liquid-segment-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 9999px;
+  background-color: var(--invert-bg);
+  box-shadow: 0 4px 12px -4px rgba(10, 11, 10, 0.25);
+  transition: transform 340ms var(--ease-spring);
+  pointer-events: none;
+}
+
+.liquid-segment[data-index="1"] .liquid-segment-thumb {
+  transform: translateX(100%);
+}
+
+/* Flat Range Sliders (Zero Gradients) */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--rule-strong);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--fire);
+  border: 2px solid var(--bg-surface);
+  transition: transform 220ms var(--ease-spring);
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.24);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--fire);
+  border: 2px solid var(--bg-surface);
+  transition: transform 220ms var(--ease-spring);
+}
+
+/* Scrollbar Refinement */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--rule-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--sage);
+}
+
+/* Fluid Liquid Animations */
+@keyframes viewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes drawerLiquidIn {
+  from {
+    opacity: 0;
+    transform: translateX(36px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes msgLiquidIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toastDrop {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dispatchRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.52);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(234, 88, 12, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(234, 88, 12, 0);
+  }
+}
+
+@keyframes liquidMorph {
+  0% {
+    border-radius: 44% 56% 58% 42% / 48% 42% 58% 52%;
+    transform: rotate(0deg) scale(1);
+  }
+  33% {
+    border-radius: 60% 40% 45% 55% / 56% 62% 38% 44%;
+    transform: rotate(4deg) scale(1.04);
+  }
+  66% {
+    border-radius: 40% 60% 52% 48% / 42% 54% 46% 58%;
+    transform: rotate(-3deg) scale(0.98);
+  }
+  100% {
+    border-radius: 44% 56% 58% 42% / 48% 42% 58% 52%;
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes waveFlow {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.view-enter {
+  animation: viewEnter 360ms var(--ease-liquid) both;
+}
+
+.drawer-enter {
+  animation: drawerLiquidIn 340ms var(--ease-liquid) both;
+}
+
+.msg-enter {
+  animation: msgLiquidIn 280ms var(--ease-spring) both;
+}
+
+.toast-enter {
+  animation: toastDrop 300ms var(--ease-spring) both;
+}
+
+.dispatch-pulse {
+  animation: dispatchRing 2.1s infinite;
+}
+
+.liquid-orb {
+  border-radius: 44% 56% 58% 42% / 48% 42% 58% 52%;
+  transition:
+    transform 160ms var(--ease-spring),
+    background-color 320ms var(--ease-fluid),
+    border-color 320ms var(--ease-fluid);
+}
+
+.liquid-orb-active {
+  animation: liquidMorph 5.8s ease-in-out infinite;
+}
+
+.liquid-wave-bar {
+  border-radius: 9999px;
+  transform-origin: center;
+  transition: height 110ms var(--ease-liquid), background-color 240ms var(--ease-fluid);
+}
+
+.liquid-wave-idle {
+  animation: waveFlow 2.2s ease-in-out infinite;
+}
+
+.meter-fill {
+  border-radius: 9999px;
+  transition: width 380ms var(--ease-liquid);
+}
+
+/* Smooth Fluid Toggle Switch */
+.toggle-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 22px;
+  border-radius: 9999px;
+  border: 1px solid var(--rule-strong);
+  background-color: var(--bg-subtle);
+  transition:
+    background-color 260ms var(--ease-liquid),
+    border-color 260ms var(--ease-liquid);
+  cursor: pointer;
+}
+
+.toggle-track[data-size="sm"] {
+  width: 34px;
+  height: 18px;
+}
+
+.toggle-track[data-checked="true"][data-tone="fire"] {
+  background-color: var(--fire);
+  border-color: var(--fire);
+}
+
+.toggle-track[data-checked="true"][data-tone="ink"] {
+  background-color: var(--invert-bg);
+  border-color: var(--invert-bg);
+}
+
+.toggle-track[data-checked="true"][data-tone="sage"] {
+  background-color: var(--sage);
+  border-color: var(--sage);
+}
+
+.toggle-thumb {
+  position: absolute;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background-color: var(--ink);
+  transition:
+    transform 300ms var(--ease-spring),
+    width 180ms var(--ease-fluid),
+    background-color 220ms ease;
+}
+
+.toggle-track:active .toggle-thumb {
+  width: 19px;
+}
+
+.toggle-track[data-size="sm"] .toggle-thumb {
+  width: 12px;
+  height: 12px;
+}
+
+.toggle-track[data-size="sm"]:active .toggle-thumb {
+  width: 15px;
+}
+
+.toggle-track[data-checked="true"] .toggle-thumb {
+  transform: translateX(18px);
+  background-color: #ffffff;
+}
+
+.dark .toggle-track[data-checked="true"][data-tone="ink"] .toggle-thumb {
+  background-color: #080908;
+}
+
+.toggle-track[data-size="sm"][data-checked="true"] .toggle-thumb {
+  transform: translateX(16px);
+}
+
+.toggle-track:focus-visible {
+  outline: 2px solid var(--fire);
+  outline-offset: 2px;
+}
+
+/* Reduced Motion Respect */
+@media (prefers-reduced-motion: reduce) {
+  .view-enter,
+  .drawer-enter,
+  .msg-enter,
+  .toast-enter,
+  .dispatch-pulse,
+  .liquid-orb-active,
+  .liquid-wave-idle {
+    animation: none !important;
+  }
+  .toggle-track,
+  .toggle-thumb,
+  .liquid-segment-thumb,
+  .meter-fill,
+  button,
+  input,
+  select {
+    transition: none !important;
+  }
+}
+
+/* Leaflet Open-Source Fallback Safety Rules */
+.leaflet-container {
+  font-family: "Inter", system-ui, sans-serif;
+  z-index: 0;
+}
+
+.leaflet-container img.leaflet-tile,
+.leaflet-container img.leaflet-image-layer {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.leaflet-control-attribution {
+  font-size: 9px !important;
+  border-top-left-radius: 8px;
+}
+
+@keyframes alexSpotlightPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.72), 0 0 0 2px var(--fire);
+  }
+  45% {
+    box-shadow: 0 0 0 10px rgba(234, 88, 12, 0), 0 0 0 2px var(--fire);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(234, 88, 12, 0), 0 0 0 0 rgba(234, 88, 12, 0);
+  }
+}
+
+.alex-spotlight {
+  border-radius: 14px;
+  animation: alexSpotlightPulse 2.6s var(--ease-liquid) 1;
+  scroll-margin-top: 84px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alex-spotlight {
+    animation: none !important;
+    outline: 2px solid var(--fire);
+    outline-offset: 4px;
+  }
+}
+

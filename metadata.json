@@ -1,0 +1,6 @@
+{
+  "name": "ALEX × FIRELINE",
+  "description": "Autonomous wildfire simulation, containment intelligence, multi-unit optimisation, and offline-capable command console.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

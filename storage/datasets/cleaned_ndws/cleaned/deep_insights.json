@@ -1,0 +1,264 @@
+{
+  "ndws": {
+    "eval": {
+      "gridmet_6band_nodata_px": 27634,
+      "fire_px_inside_gridmet_nodata": 3,
+      "prev_fire_px_inside_gridmet_nodata": 37,
+      "pdsi_overshoot_gt15_px": 18,
+      "class_imbalance_nofire_to_fire": 72.11,
+      "target_uncertain_pct": 2.44,
+      "strict_all_cov_valid_px_pct": 89.98,
+      "dup_group_count": 2,
+      "dup_extra_rows": 2,
+      "sample_dup_groups": [
+        [
+          59,
+          593
+        ],
+        [
+          1012,
+          1392
+        ]
+      ],
+      "fire_vs_nofire_means": {
+        "elevation": {
+          "mean_fire": 1206.9095,
+          "mean_no_fire": 914.8259,
+          "mean_new_spread": 1167.4565,
+          "pct_diff_fire_vs_nofire": 31.93
+        },
+        "NDVI": {
+          "mean_fire": 4153.4414,
+          "mean_no_fire": 4857.6064,
+          "mean_new_spread": 4039.5425,
+          "pct_diff_fire_vs_nofire": -14.5
+        },
+        "tmmn": {
+          "mean_fire": 285.4547,
+          "mean_no_fire": 283.2307,
+          "mean_new_spread": 285.3689,
+          "pct_diff_fire_vs_nofire": 0.79
+        },
+        "tmmx": {
+          "mean_fire": 302.5948,
+          "mean_no_fire": 299.2247,
+          "mean_new_spread": 302.8253,
+          "pct_diff_fire_vs_nofire": 1.13
+        },
+        "sph": {
+          "mean_fire": 0.0053,
+          "mean_no_fire": 0.0063,
+          "mean_new_spread": 0.0054,
+          "pct_diff_fire_vs_nofire": -16.33
+        },
+        "pr": {
+          "mean_fire": 0.1162,
+          "mean_no_fire": 0.3405,
+          "mean_new_spread": 0.1352,
+          "pct_diff_fire_vs_nofire": -65.88
+        },
+        "vs": {
+          "mean_fire": 3.9893,
+          "mean_no_fire": 3.8692,
+          "mean_new_spread": 4.047,
+          "pct_diff_fire_vs_nofire": 3.1
+        },
+        "th": {
+          "mean_fire": 187.3487,
+          "mean_no_fire": 194.3664,
+          "mean_new_spread": 188.362,
+          "pct_diff_fire_vs_nofire": -3.61
+        },
+        "pdsi": {
+          "mean_fire": -1.0156,
+          "mean_no_fire": 0.0016,
+          "mean_new_spread": -0.7885,
+          "pct_diff_fire_vs_nofire": -61991.3
+        },
+        "erc": {
+          "mean_fire": 70.8049,
+          "mean_no_fire": 54.5277,
+          "mean_new_spread": 69.3578,
+          "pct_diff_fire_vs_nofire": 29.85
+        },
+        "population": {
+          "mean_fire": 3.5214,
+          "mean_no_fire": 29.685,
+          "mean_new_spread": 3.8784,
+          "pct_diff_fire_vs_nofire": -88.14
+        },
+        "slope_deg_1km": {
+          "mean_fire": 4.0594,
+          "mean_no_fire": 2.2957,
+          "mean_new_spread": 3.5541,
+          "pct_diff_fire_vs_nofire": 76.82
+        }
+      }
+    },
+    "test": {
+      "gridmet_6band_nodata_px": 12447,
+      "fire_px_inside_gridmet_nodata": 13,
+      "prev_fire_px_inside_gridmet_nodata": 0,
+      "pdsi_overshoot_gt15_px": 10,
+      "class_imbalance_nofire_to_fire": 78.78,
+      "target_uncertain_pct": 2.75,
+      "strict_all_cov_valid_px_pct": 89.59,
+      "dup_group_count": 40,
+      "dup_extra_rows": 40,
+      "sample_dup_groups": [
+        [
+          60,
+          320
+        ],
+        [
+          120,
+          374
+        ],
+        [
+          202,
+          454
+        ],
+        [
+          86,
+          340
+        ],
+        [
+          640,
+          880
+        ]
+      ],
+      "fire_vs_nofire_means": {
+        "elevation": {
+          "mean_fire": 1506.2732,
+          "mean_no_fire": 954.3881,
+          "mean_new_spread": 1431.6311,
+          "pct_diff_fire_vs_nofire": 57.83
+        },
+        "NDVI": {
+          "mean_fire": 4892.2056,
+          "mean_no_fire": 5344.5098,
+          "mean_new_spread": 4825.7007,
+          "pct_diff_fire_vs_nofire": -8.46
+        },
+        "tmmn": {
+          "mean_fire": 284.5373,
+          "mean_no_fire": 282.3673,
+          "mean_new_spread": 284.5083,
+          "pct_diff_fire_vs_nofire": 0.77
+        },
+        "tmmx": {
+          "mean_fire": 301.131,
+          "mean_no_fire": 298.3643,
+          "mean_new_spread": 301.3818,
+          "pct_diff_fire_vs_nofire": 0.93
+        },
+        "sph": {
+          "mean_fire": 0.0054,
+          "mean_no_fire": 0.0063,
+          "mean_new_spread": 0.0055,
+          "pct_diff_fire_vs_nofire": -13.18
+        },
+        "pr": {
+          "mean_fire": 0.1188,
+          "mean_no_fire": 0.453,
+          "mean_new_spread": 0.1512,
+          "pct_diff_fire_vs_nofire": -73.77
+        },
+        "vs": {
+          "mean_fire": 3.5629,
+          "mean_no_fire": 3.6444,
+          "mean_new_spread": 3.6232,
+          "pct_diff_fire_vs_nofire": -2.24
+        },
+        "th": {
+          "mean_fire": 192.4075,
+          "mean_no_fire": 200.4709,
+          "mean_new_spread": 186.8793,
+          "pct_diff_fire_vs_nofire": -4.02
+        },
+        "pdsi": {
+          "mean_fire": -2.2069,
+          "mean_no_fire": -1.276,
+          "mean_new_spread": -2.1169,
+          "pct_diff_fire_vs_nofire": -72.95
+        },
+        "erc": {
+          "mean_fire": 75.7118,
+          "mean_no_fire": 54.834,
+          "mean_new_spread": 74.0115,
+          "pct_diff_fire_vs_nofire": 38.07
+        },
+        "population": {
+          "mean_fire": 2.1651,
+          "mean_no_fire": 26.1411,
+          "mean_new_spread": 2.8077,
+          "pct_diff_fire_vs_nofire": -91.72
+        },
+        "slope_deg_1km": {
+          "mean_fire": 5.1012,
+          "mean_no_fire": 3.1194,
+          "mean_new_spread": 4.6991,
+          "pct_diff_fire_vs_nofire": 63.53
+        }
+      }
+    }
+  },
+  "firewatch_sft": {
+    "train": {
+      "rows": 200,
+      "unique_image_pairs": 129,
+      "rows_sharing_same_image_pair": 71,
+      "unique_assistant_texts": 141,
+      "top_repeated_texts": [
+        {
+          "count": 58,
+          "preview": "No clear burn-scar regions are detected above threshold in this optical comparison. Confidence is low for subtle fire ef"
+        },
+        {
+          "count": 2,
+          "preview": "The pair suggests fire-related change in 3 region(s), covering about 0.8% of the tile. The largest region spans roughly "
+        },
+        {
+          "count": 2,
+          "preview": "The pair suggests fire-related change in 4 region(s), covering about 1.1% of the tile. The largest region spans roughly "
+        },
+        {
+          "count": 1,
+          "preview": "The pair suggests fire-related change in 1 region(s), covering about 0.2% of the tile. The largest region spans roughly "
+        },
+        {
+          "count": 1,
+          "preview": "[{\"label\": \"burn_scar\", \"bbox\": [0.0, 0.1652, 0.0268, 0.192]}]"
+        }
+      ]
+    },
+    "test": {
+      "rows": 48,
+      "unique_image_pairs": 32,
+      "rows_sharing_same_image_pair": 16,
+      "unique_assistant_texts": 32,
+      "top_repeated_texts": [
+        {
+          "count": 16,
+          "preview": "No clear burn-scar regions are detected above threshold in this optical comparison. Confidence is low for subtle fire ef"
+        },
+        {
+          "count": 2,
+          "preview": "The pair suggests fire-related change in 10 region(s), covering about 20.8% of the tile. The largest region spans roughl"
+        },
+        {
+          "count": 1,
+          "preview": "The pair suggests fire-related change in 7 region(s), covering about 17.1% of the tile. The largest region spans roughly"
+        },
+        {
+          "count": 1,
+          "preview": "[{\"label\": \"burn_scar\", \"bbox\": [0.058, 0.5893, 0.9955, 0.9955]}, {\"label\": \"burn_scar\", \"bbox\": [0.375, 0.6339, 0.4643,"
+        },
+        {
+          "count": 1,
+          "preview": "The pair suggests fire-related change in 7 region(s), covering about 20.0% of the tile. The largest region spans roughly"
+        }
+      ]
+    }
+  }
+}
