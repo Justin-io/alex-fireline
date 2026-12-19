@@ -9,6 +9,15 @@ import {
   UnitState,
 } from "../core/contracts";
 import type { AccessCorridor } from "../core/dispatch";
+import {
+  DEFAULT_FLUID_PARAMS,
+  type FluidParams,
+  createFluidSolver,
+  resetFluidSolver,
+  sampleFluidVelocity,
+  setFluidTerrainObstacles,
+  stepFluidSolver,
+} from "../core/fluidSolver";
 import { cellIndex } from "../core/rng";
 
 export type BaseLayerType =
@@ -45,6 +54,12 @@ interface FirelineMap2DProps {
   corridors?: AccessCorridor[];
   dnbrGrid?: number[];
   maxWidthClass?: string;
+  secondaryIgnition?: GridCoord | null;
+  previousWindFromDeg?: number | null;
+  interactionMode?: "inspect" | "ignite" | "retardant" | "water" | "fireline";
+  onInteractCell?: (coord: GridCoord, mode: "inspect" | "ignite" | "retardant" | "water" | "fireline") => void;
+  enableFluid?: boolean;
+  fluidParams?: Partial<FluidParams> | null;
 }
 
 function lerpRgb(
@@ -82,9 +97,18 @@ export function FirelineMap2D({
   corridors,
   dnbrGrid,
   maxWidthClass = "max-w-[540px]",
+  secondaryIgnition = null,
+  previousWindFromDeg = null,
+  interactionMode = "inspect",
+  onInteractCell,
+  enableFluid = true,
+  fluidParams = null,
 }: FirelineMap2DProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fluidCanvasRef = useRef<HTMLCanvasElement>(null);
   const [hoverCell, setHoverCell] = useState<GridCoord | null>(null);
+  const fluidInputsRef = useRef({ dataset, snapshot, overlays, enableFluid, fluidParams, dark });
+  fluidInputsRef.current = { dataset, snapshot, overlays, enableFluid, fluidParams, dark };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -178,16 +202,32 @@ export function FirelineMap2D({
           rgb = lerpRgb(rgb, dark ? [216, 230, 214] : [48, 72, 48], 0.35 + eff * 0.45);
         }
 
-        // Authoritative fire state overlay (singular Fire Orange accent)
+        // Phos-Chek aerial retardant strip (distinctive coral-pink barrier)
+        const ret = snapshot.retardantLevel ? snapshot.retardantLevel[idx] : 0;
+        if (overlays.suppression && ret > 15 && snapshot.fireStates[idx] !== 3) {
+          rgb = lerpRgb(rgb, [244, 114, 182], Math.min(0.68, ret / 105));
+        }
+
+        // Authoritative fire state overlay (singular Fire Orange accent + crown/smolder phases)
         if (overlays.fireState) {
           const fs = snapshot.fireStates[idx];
           if (fs === 3) {
-            // BURNED char
+            // BURNED char with residual smoldering ember rim
+            const sm = snapshot.smolderHeat ? snapshot.smolderHeat[idx] / 100 : 0;
             rgb = dark ? [16, 16, 16] : [42, 44, 42];
+            if (sm > 0.08) {
+              rgb = lerpRgb(rgb, [217, 70, 12], Math.min(0.7, sm * 0.65));
+            }
           } else if (fs === 2) {
-            // BURNING active front
+            // BURNING active front (bright gold-white core for active crown fire!)
+            const cr = snapshot.crownState ? snapshot.crownState[idx] : 1;
             const inten = Math.min(1, snapshot.intensities[idx] / 2600);
-            rgb = lerpRgb([234, 88, 12], [251, 146, 60], inten * 0.72);
+            rgb =
+              cr >= 3
+                ? [254, 240, 138]
+                : cr === 2
+                  ? lerpRgb([234, 88, 12], [253, 186, 116], 0.58)
+                  : lerpRgb([234, 88, 12], [251, 146, 60], inten * 0.72);
           } else if (fs === 1) {
             // IGNITED
             rgb = [253, 186, 116];
@@ -196,7 +236,47 @@ export function FirelineMap2D({
 
         ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
         ctx.fillRect(c * cellPx, r * cellPx, cellPx, cellPx);
+
+        // Topographic 50 m contour isolines on dry terrain
+        if (baseLayer === "vegetation" && dataset.waterSources[idx] === 0 && overlays.gridLines) {
+          const b0 = Math.floor(dataset.elevation[idx] / 50);
+          if (c < GRID_WIDTH - 1 && Math.floor(dataset.elevation[cellIndex(r, c + 1)] / 50) !== b0) {
+            ctx.fillStyle = dark ? "rgba(244,244,240,0.14)" : "rgba(10,11,10,0.14)";
+            ctx.fillRect((c + 1) * cellPx - 0.8, r * cellPx, 1, cellPx);
+          }
+          if (r < GRID_HEIGHT - 1 && Math.floor(dataset.elevation[cellIndex(r + 1, c)] / 50) !== b0) {
+            ctx.fillStyle = dark ? "rgba(244,244,240,0.14)" : "rgba(10,11,10,0.14)";
+            ctx.fillRect(c * cellPx, (r + 1) * cellPx - 0.8, cellPx, 1);
+          }
+        }
       }
+    }
+
+    // 1b. Curved ballistic ember spotting arcs (Albini 1979 deterministic spots)
+    if (overlays.fireState && snapshot.spottingEvents && snapshot.spottingEvents.length > 0) {
+      const recent = snapshot.spottingEvents.slice(-16);
+      ctx.save();
+      for (const sp of recent) {
+        const x0 = (sp.from.col + 0.5) * cellPx;
+        const y0 = (sp.from.row + 0.5) * cellPx;
+        const x2 = (sp.to.col + 0.5) * cellPx;
+        const y2 = (sp.to.row + 0.5) * cellPx;
+        const cx = (x0 + x2) * 0.5;
+        const cy = (y0 + y2) * 0.5 - Math.min(36, Math.hypot(x2 - x0, y2 - y0) * 0.28);
+        ctx.strokeStyle = "rgba(253,224,71,0.78)";
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.quadraticCurveTo(cx, cy, x2, y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#fde047";
+        ctx.beginPath();
+        ctx.arc(x2, y2, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     // 2. Cartographic hairline grid lines (every 8 cells = 800 m)
@@ -327,19 +407,19 @@ export function FirelineMap2D({
       for (const u of snapshot.units) {
         const x = (u.position.col + 0.5) * cellPx;
         const y = (u.position.row + 0.5) * cellPx;
-        const fill =
-          u.state === UnitState.SUPPRESSING
+        const isFailed = Boolean(u.failed) || u.state === UnitState.UNAVAILABLE;
+        const fill = isFailed
+          ? "#7f1d1d"
+          : u.state === UnitState.SUPPRESSING
             ? "#ea580c"
             : u.state === UnitState.COOLDOWN
               ? "#656d64"
-              : u.state === UnitState.UNAVAILABLE
-                ? "#3f453e"
-                : dark
-                  ? "#f4f4f0"
-                  : "#0a0b0a";
+              : dark
+                ? "#f4f4f0"
+                : "#0a0b0a";
         ctx.fillStyle = fill;
-        ctx.strokeStyle = dark ? "#080908" : "#ffffff";
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = isFailed ? "#ef4444" : dark ? "#080908" : "#ffffff";
+        ctx.lineWidth = isFailed ? 2.2 : 1.8;
         ctx.beginPath();
         ctx.arc(x, y, 6.5, 0, Math.PI * 2);
         ctx.fill();
@@ -347,17 +427,54 @@ export function FirelineMap2D({
 
         ctx.font = "600 8px 'JetBrains Mono', monospace";
         ctx.fillStyle =
-          u.state === UnitState.SUPPRESSING
+          isFailed || u.state === UnitState.SUPPRESSING
             ? "#ffffff"
             : dark && fill === "#f4f4f0"
               ? "#080908"
               : "#ffffff";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(u.unitId.replace("UNIT-0", ""), x, y + 0.5);
+        ctx.fillText(isFailed ? "X" : u.unitId.replace("UNIT-0", ""), x, y + 0.5);
         ctx.textAlign = "left";
         ctx.textBaseline = "alphabetic";
       }
+    }
+
+    // 7b. Wind Shift disruption overlays (secondary ignition ring + previous wind ghost vector)
+    if (secondaryIgnition) {
+      const sx = (secondaryIgnition.col + 0.5) * cellPx;
+      const sy = (secondaryIgnition.row + 0.5) * cellPx;
+      ctx.strokeStyle = "#f97316";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = "700 9px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "#f97316";
+      ctx.fillText("2ND IGN", sx + 14, sy + 3);
+    }
+
+    if (previousWindFromDeg !== null && overlays.wind) {
+      const cx = size - 54;
+      const cy = 54;
+      const prevToRad = (((previousWindFromDeg + 180) % 360) * Math.PI) / 180;
+      const dx = Math.sin(prevToRad) * 28;
+      const dy = -Math.cos(prevToRad) * 28;
+      ctx.strokeStyle = dark ? "rgba(244,244,240,0.45)" : "rgba(10,11,10,0.45)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cx - dx * 0.5, cy - dy * 0.5);
+      ctx.lineTo(cx + dx * 0.8, cy + dy * 0.8);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = "600 8px 'JetBrains Mono', monospace";
+      ctx.fillStyle = dark ? "rgba(244,244,240,0.6)" : "rgba(10,11,10,0.6)";
+      ctx.textAlign = "center";
+      ctx.fillText(`PREV ${Math.round(previousWindFromDeg)}°`, cx, cy + 38);
+      ctx.textAlign = "left";
     }
 
     // 8. Selected & hover crosshairs
@@ -371,7 +488,143 @@ export function FirelineMap2D({
       ctx.lineWidth = 1.2;
       ctx.strokeRect(hoverCell.col * cellPx, hoverCell.row * cellPx, cellPx, cellPx);
     }
-  }, [dataset, snapshot, riskLayer, baseLayer, overlays, selectedCell, hoverCell, dark, corridors, dnbrGrid]);
+  }, [dataset, snapshot, riskLayer, baseLayer, overlays, selectedCell, hoverCell, dark, corridors, dnbrGrid, secondaryIgnition, previousWindFromDeg]);
+
+  useEffect(() => {
+    const fCanvas = fluidCanvasRef.current;
+    if (!fCanvas) return;
+    const fCtx = fCanvas.getContext("2d");
+    if (!fCtx) return;
+
+    const size = 640;
+    fCanvas.width = size;
+    fCanvas.height = size;
+    const off = document.createElement("canvas");
+    off.width = GRID_WIDTH;
+    off.height = GRID_HEIGHT;
+    const offCtx = off.getContext("2d")!;
+    const img = offCtx.createImageData(GRID_WIDTH, GRID_HEIGHT);
+
+    const fluid = createFluidSolver(GRID_WIDTH, GRID_HEIGHT);
+    setFluidTerrainObstacles(fluid, fluidInputsRef.current.dataset.elevation);
+    let lastDsId = fluidInputsRef.current.dataset.datasetVersionId;
+
+    const streamPts = new Float32Array(42 * 2);
+    for (let i = 0; i < 42; i++) {
+      streamPts[i * 2] = ((i * 19.3) % (GRID_WIDTH - 2)) + 1;
+      streamPts[i * 2 + 1] = ((i * 37.7) % (GRID_HEIGHT - 2)) + 1;
+    }
+
+    let rafId = 0;
+    let lastNow = performance.now();
+    let disposed = false;
+
+    const loop = (now: number) => {
+      if (disposed) return;
+      const dt = Math.min(0.05, Math.max(0.008, (now - lastNow) * 0.001));
+      lastNow = now;
+      const { dataset: ds, snapshot: snap, overlays: ov, enableFluid: fOn, fluidParams: fp, dark: isDark } = fluidInputsRef.current;
+
+      if (!fOn || !ov.fireState) {
+        fCtx.clearRect(0, 0, size, size);
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
+      if (ds.datasetVersionId !== lastDsId) {
+        setFluidTerrainObstacles(fluid, ds.elevation);
+        resetFluidSolver(fluid);
+        lastDsId = ds.datasetVersionId;
+      }
+
+      const aerialList = snap.units
+        .filter((u) => u.movementProfile === "AERIAL" && !u.failed)
+        .map((u) => ({ row: u.position.row, col: u.position.col, suppressing: u.state === UnitState.SUPPRESSING }));
+
+      stepFluidSolver(
+        fluid,
+        {
+          fireStates: snap.fireStates,
+          intensities: snap.intensities,
+          crownState: snap.crownState,
+          smolderHeat: snap.smolderHeat,
+          retardantLevel: snap.retardantLevel,
+          windSpeedMps: snap.summary.windSpeedMps,
+          windFromDeg: snap.summary.windFromDeg,
+          activeAerialUnits: aerialList,
+        },
+        dt,
+        { ...DEFAULT_FLUID_PARAMS, pressureIterations: 8, ...(fp ?? {}) },
+      );
+
+      for (let i = 0; i < fluid.size; i++) {
+        const fg = fluid.fuelGas[i];
+        const tmp = fluid.temperature[i];
+        const smk = fluid.smoke[i];
+        const mist = fluid.coolantMist[i];
+        const p = i * 4;
+        if (fg > 0.08 || tmp > 0.12) {
+          const heat = Math.min(1, fg * 0.55 + tmp * 0.45);
+          img.data[p] = 255;
+          img.data[p + 1] = Math.round(95 + heat * 145);
+          img.data[p + 2] = Math.round(heat > 0.72 ? 120 * heat : 20);
+          img.data[p + 3] = Math.round(Math.min(170, heat * 175));
+        } else if (smk > 0.08) {
+          const s = Math.min(1, smk * 0.65);
+          const shade = isDark ? Math.round(110 + s * 65) : Math.round(70 + s * 55);
+          img.data[p] = shade;
+          img.data[p + 1] = shade;
+          img.data[p + 2] = shade;
+          img.data[p + 3] = Math.round(Math.min(135, s * 135));
+        } else if (mist > 0.12) {
+          img.data[p] = 244;
+          img.data[p + 1] = 114;
+          img.data[p + 2] = 182;
+          img.data[p + 3] = Math.round(Math.min(110, mist * 95));
+        } else {
+          img.data[p + 3] = 0;
+        }
+      }
+      offCtx.putImageData(img, 0, 0);
+      fCtx.clearRect(0, 0, size, size);
+      fCtx.imageSmoothingEnabled = true;
+      fCtx.drawImage(off, 0, 0, size, size);
+
+      if (ov.wind) {
+        const cellPx = size / GRID_WIDTH;
+        fCtx.strokeStyle = isDark ? "rgba(255,248,220,0.42)" : "rgba(18,22,18,0.34)";
+        fCtx.lineWidth = 1.2;
+        fCtx.beginPath();
+        for (let i = 0; i < 42; i++) {
+          let gx = streamPts[i * 2];
+          let gy = streamPts[i * 2 + 1];
+          const fv = sampleFluidVelocity(fluid, gx, gy);
+          const x0 = gx * cellPx;
+          const y0 = gy * cellPx;
+          gx += fv.u * dt * 2.2;
+          gy += fv.v * dt * 2.2;
+          if (gx < 1 || gx > GRID_WIDTH - 2 || gy < 1 || gy > GRID_HEIGHT - 2) {
+            gx = ((i * 23.1 + now * 0.01) % (GRID_WIDTH - 2)) + 1;
+            gy = ((i * 41.3 + now * 0.007) % (GRID_HEIGHT - 2)) + 1;
+          } else {
+            const len = Math.max(0.2, Math.hypot(fv.u, fv.v));
+            const tail = Math.min(26, 8 + len * 1.4);
+            fCtx.moveTo(x0, y0);
+            fCtx.lineTo(x0 + (fv.u / len) * tail, y0 + (fv.v / len) * tail);
+          }
+          streamPts[i * 2] = gx;
+          streamPts[i * 2 + 1] = gy;
+        }
+        fCtx.stroke();
+      }
+
+      rafId = requestAnimationFrame(loop);
+    };
+    rafId = requestAnimationFrame(loop);
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   const toGridCoord = (e: React.MouseEvent<HTMLCanvasElement>): GridCoord | null => {
     const canvas = canvasRef.current;
@@ -430,33 +683,46 @@ export function FirelineMap2D({
           onMouseLeave={() => setHoverCell(null)}
           onClick={(e) => {
             const pt = toGridCoord(e);
-            if (pt) onSelectCell(pt);
+            if (!pt) return;
+            onSelectCell(pt);
+            if (interactionMode !== "inspect" && onInteractCell) {
+              onInteractCell(pt, interactionMode);
+            }
           }}
           className="w-full h-full cursor-crosshair border border-[var(--rule-strong)] block"
+        />
+        <canvas
+          ref={fluidCanvasRef}
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          aria-hidden="true"
         />
       </div>
 
       {/* Crisp Monochrome + Sage + Fire Orange Legend */}
       <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[var(--ink-muted)]">
         <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 bg-[#FEF08A] border border-[#EA580C]" />
+          Crown Fire
+        </span>
+        <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 bg-[#EA580C]" />
           Burning
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 bg-[#FDBA74]" />
-          Ignited
+          Ignited / Spot
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 bg-[#7C2D12]" />
+          Smoldering
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 bg-[#2A2C2A] border border-[var(--rule-strong)]" />
           Burned
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 bg-[var(--sage)]" />
-          Terrain / Sage
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-[2px] bg-[var(--ink)]" />
-          Safe Route
+          <span className="w-2.5 h-2.5 bg-[#F472B6]" />
+          Retardant
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-[var(--ink)]" />

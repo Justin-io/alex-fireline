@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/core/engine.test.ts src/core/dataCleaner.test.ts src/core/realGeo.test.ts src/core/proactiveIntel.test.ts src/core/mlEngine.test.ts src/core/systemGuide.test.ts server/localMlCleaner.test.ts"
+    "test": "tsx --test src/core/engine.test.ts src/core/firePhysicsAdvanced.test.ts src/core/fluidSolver.test.ts src/core/dataCleaner.test.ts src/core/realGeo.test.ts src/core/proactiveIntel.test.ts src/core/mlEngine.test.ts src/core/systemGuide.test.ts src/core/windShiftMission.test.ts server/localMlCleaner.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -120,6 +120,22 @@ export interface FullSystemContext {
     weatherShiftSummary: string;
     recentEvaluations: number;
   } | null;
+  windShiftMission?: {
+    missionId: string;
+    runId: string;
+    phase: string;
+    currentTick: number;
+    totalTicks: number;
+    simulatedMinutes: number;
+    disruptionApplied: boolean;
+    windSpeedMps: number;
+    windFromDeg: number;
+    failedUnitId: string | null;
+    activeFrontsCount: number;
+    latestReplanMs: number | null;
+    invariantsPassed: boolean;
+    comparisonDeltaHaSaved: number | null;
+  } | null;
   ml: {
     ready: boolean;
     spreadModelVersion: string | null;
@@ -290,6 +306,26 @@ export function buildFullSystemContext(opts: OperatorScreenContext = {}): FullSy
 
   const last = activeRun?.latestSnapshot.summary;
 
+  const latestWms = store.listWindShiftMissions()[0] ?? null;
+  const windShiftSummary = latestWms
+    ? {
+        missionId: latestWms.missionId,
+        runId: latestWms.runId,
+        phase: latestWms.phase,
+        currentTick: latestWms.currentTick,
+        totalTicks: latestWms.totalTicks,
+        simulatedMinutes: latestWms.currentSimulatedMinutes,
+        disruptionApplied: latestWms.disruptionApplied,
+        windSpeedMps: latestWms.runtimeEnvironment.windSpeedMps,
+        windFromDeg: latestWms.runtimeEnvironment.windFromDeg,
+        failedUnitId: latestWms.failedUnitId,
+        activeFrontsCount: latestWms.activeFronts.length,
+        latestReplanMs: latestWms.replanHistory[latestWms.replanHistory.length - 1]?.replanningTimeMs ?? null,
+        invariantsPassed: latestWms.invariants.passed,
+        comparisonDeltaHaSaved: latestWms.comparison?.deltaBurnedHaSaved ?? null,
+      }
+    : null;
+
   return {
     capturedAt: new Date().toISOString(),
     screen: {
@@ -355,6 +391,7 @@ export function buildFullSystemContext(opts: OperatorScreenContext = {}): FullSy
       : null,
     dispatch: dispatchSummary,
     proactiveIntel: proactiveSummary,
+    windShiftMission: windShiftSummary,
     ml: {
       ready: ml.ready,
       spreadModelVersion: ml.ndwsSpreadModel?.modelVersion ?? null,
@@ -447,6 +484,9 @@ export function formatSystemContextForLlm(ctx: FullSystemContext): string {
       : "",
     ctx.proactiveIntel
       ? `PROACTIVE: threat=${ctx.proactiveIntel.threatScore}/100(${ctx.proactiveIntel.threatLevel}) regime=${ctx.proactiveIntel.crownFireRegime} spot=${ctx.proactiveIntel.maxSpotDistanceM}m FWI=${ctx.proactiveIntel.fwiProxy}(${ctx.proactiveIntel.fwiRating}) trend=${ctx.proactiveIntel.escalationTrend}(${ctx.proactiveIntel.areaGrowthRateHaPerHr}ha/hr) lineProd=${ctx.proactiveIntel.deployedLineProdMPerHr}(def=${ctx.proactiveIntel.lineProdDeficitMPerHr}) fired=${ctx.proactiveIntel.firedCount}/8 [${ctx.proactiveIntel.firedTriggers.map((t) => `${t.id}:${t.severity}`).join(",")}].`
+      : "",
+    ctx.windShiftMission
+      ? `WIND_SHIFT_MISSION: ${ctx.windShiftMission.missionId} (${ctx.windShiftMission.phase}) T${ctx.windShiftMission.currentTick}/${ctx.windShiftMission.totalTicks} (${ctx.windShiftMission.simulatedMinutes}m) disrupted=${ctx.windShiftMission.disruptionApplied} wind=${ctx.windShiftMission.windSpeedMps}m/s@${ctx.windShiftMission.windFromDeg}deg failed=${ctx.windShiftMission.failedUnitId ?? "none"} fronts=${ctx.windShiftMission.activeFrontsCount} replanMs=${ctx.windShiftMission.latestReplanMs ?? "n/a"} invariants=${ctx.windShiftMission.invariantsPassed ? "PASS" : "FAIL"} savedHa=${ctx.windShiftMission.comparisonDeltaHaSaved ?? "n/a"}.`
       : "",
     `ML: ready=${ctx.ml.ready} spread=${ctx.ml.spreadModelVersion}(winner=${ctx.ml.winner},PR=${ctx.ml.mlpPrAuc},ROC=${ctx.ml.mlpRocAuc},F1=${ctx.ml.mlpF1},basePR=${ctx.ml.persistencePrAuc}) live=${ctx.ml.liveInference ? `${ctx.ml.liveInference.predictedFireCells}px/${ctx.ml.liveInference.expectedBurnAreaHa}ha/max${Math.round(ctx.ml.liveInference.maxProbability * 100)}%` : "n/a"} unkID=${ctx.ml.unknownDataModelVersion}(${ctx.ml.unknownDataClasses}cls,F1=${ctx.ml.unknownDataMacroF1}) topFeat=[${ctx.ml.topFeatures.join(",")}].`,
     `CLEANERS: agyCli=${ctx.cleaners.cliAvailable ? ctx.cleaners.cliBinary : "unavailable"}, localMl=${ctx.cleaners.localMlAvailable ? ctx.cleaners.localMlModelVersion : "unavailable"}, cleaned=${ctx.cleaners.cleanedCount}${ctx.cleaners.latestCleaned ? ` latest=${ctx.cleaners.latestCleaned.fileName}(${ctx.cleaners.latestCleaned.domain},${ctx.cleaners.latestCleaned.readinessDelta})` : ""}.`,

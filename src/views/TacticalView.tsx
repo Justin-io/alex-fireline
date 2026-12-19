@@ -58,33 +58,49 @@ export function TacticalView({ activeRun, dark }: TacticalViewProps) {
                   <tr className="border-b border-[var(--rule)] text-left text-[10px] font-mono uppercase tracking-wider text-[var(--ink-muted)]">
                     <th className="py-2 font-medium">Unit</th>
                     <th className="py-2 font-medium">Profile</th>
+                    <th className="py-2 font-medium">Front</th>
                     <th className="py-2 font-medium">State</th>
                     <th className="py-2 font-medium text-right">Pos (R,C)</th>
                     <th className="py-2 font-medium text-right">Capacity</th>
+                    <th className="py-2 font-medium text-right">Cooldown</th>
                     <th className="py-2 font-medium text-right">Travel (m)</th>
                     <th className="py-2 font-medium text-right">Suppressed</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--rule)] font-mono text-[11px] tnum">
-                  {units.map((u) => (
-                    <tr key={u.unitId}>
-                      <td className="py-2 font-sans font-medium text-[var(--ink)]">
-                        {u.unitId} <span className="text-[var(--ink-muted)] font-normal">· {u.callsign}</span>
-                      </td>
-                      <td className="py-2 text-[var(--ink-muted)]">{u.movementProfile}</td>
-                      <td
-                        className={`py-2 font-semibold ${
-                          u.state === "SUPPRESSING" ? "text-[var(--fire)]" : "text-[var(--sage-strong)]"
-                        }`}
-                      >
-                        {u.state}
-                      </td>
-                      <td className="py-2 text-right">({u.position.row}, {u.position.col})</td>
-                      <td className="py-2 text-right">{u.remainingCapacity.toFixed(1)} / {u.operationalCapacity}</td>
-                      <td className="py-2 text-right">{Math.round(u.totalTravelM)}</td>
-                      <td className="py-2 text-right">{u.cellsSuppressed}</td>
-                    </tr>
-                  ))}
+                  {units.map((u) => {
+                    const isFailed = Boolean(u.failed) || u.state === "UNAVAILABLE";
+                    return (
+                      <tr key={u.unitId} className={isFailed ? "bg-[var(--fire-soft)]/50" : ""}>
+                        <td className="py-2 font-sans font-medium text-[var(--ink)]">
+                          {u.unitId} <span className="text-[var(--ink-muted)] font-normal">· {u.callsign}</span>
+                          {isFailed && (
+                            <div className="text-[10px] font-mono text-red-500">
+                              FAILED{u.failedAtMin !== undefined && u.failedAtMin !== null ? ` @ T+${u.failedAtMin}m` : ""}{u.failureReason ? ` · ${u.failureReason}` : ""}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2 text-[var(--ink-muted)]">{u.movementProfile}</td>
+                        <td className="py-2 text-[var(--ink-secondary)]">{u.frontId ?? "—"}</td>
+                        <td
+                          className={`py-2 font-semibold ${
+                            isFailed
+                              ? "text-red-500"
+                              : u.state === "SUPPRESSING"
+                                ? "text-[var(--fire)]"
+                                : "text-[var(--sage-strong)]"
+                          }`}
+                        >
+                          {u.state}
+                        </td>
+                        <td className="py-2 text-right">({u.position.row}, {u.position.col})</td>
+                        <td className="py-2 text-right">{u.remainingCapacity.toFixed(1)} / {u.operationalCapacity}</td>
+                        <td className="py-2 text-right">{u.cooldownRemainingMin > 0 ? `${u.cooldownRemainingMin}m` : "—"}</td>
+                        <td className="py-2 text-right">{Math.round(u.totalTravelM)}</td>
+                        <td className="py-2 text-right">{u.cellsSuppressed}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </section>

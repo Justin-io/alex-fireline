@@ -89,7 +89,13 @@ export const SYSTEM_VIEWS: SystemViewSpec[] = [
     group: "Operations",
     purpose: "Interactive real-world satellite map (free Esri/OSM/Topo/Dark + optional Google Maps), 2D tactical grid, 3D WebGL terrain, Live GPS, Simulate Here, NASA EONET markers, and cell inspector.",
     aliases: ["command map", "map", "terrain", "3d", "gps", "satellite map", "live location"],
-    endpoints: ["/v1/runs/:runId/cells/:row/:col", "/v1/datasets/real/ingest", "/v1/datasets/nasa/summary"],
+    endpoints: [
+      "/v1/runs/:runId/cells/:row/:col",
+      "/v1/runs/:runId/step",
+      "/v1/datasets/real/ingest",
+      "/v1/datasets/nasa/summary",
+      "/v1/missions/wind-shift/start",
+    ],
     sections: [
       {
         sectionId: "map-header",

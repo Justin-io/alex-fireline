@@ -190,12 +190,18 @@ export function evaluateProactiveIntelligence(params: {
   run: SimulationRun;
   plan: AutonomousDispatchPlan;
   policy?: Partial<TriggerPolicyConfig>;
+  missionMode?: "STANDARD" | "WIND_SHIFT";
+  runtimeWindShiftDeg?: number;
+  survivingUnitCount?: number;
+  remainingFleetCapacity?: number;
+  uncoveredFrontIds?: string[];
 }): ProactiveIntelligenceReport {
   const policy: TriggerPolicyConfig = {
     ...DEFAULT_TRIGGER_POLICY,
     ...(params.policy ?? {}),
   };
   const { dataset, run, plan } = params;
+  const isWindShiftMode = params.missionMode === "WIND_SHIFT";
 
   // 1. Trend analysis comparing current tick vs 2 ticks earlier
   const summaries = run.summaries;
@@ -254,8 +260,13 @@ export function evaluateProactiveIntelligence(params: {
       : 100;
   const extraEnginesSuggested = lineProdDeficitMPerHr > 0 ? Math.ceil(lineProdDeficitMPerHr / 320) : 0;
 
-  // 6. Upcoming weather shift outlook
+  // 6. Upcoming weather shift outlook (also incorporates live runtime disruption wind shift)
   const weatherOutlook = computeWeatherShiftOutlook(dataset, plan, run);
+  if (typeof params.runtimeWindShiftDeg === "number" && params.runtimeWindShiftDeg > weatherOutlook.maxWindShiftDeg) {
+    weatherOutlook.maxWindShiftDeg = Math.round(params.runtimeWindShiftDeg);
+    weatherOutlook.newHeadBearingDeg = Math.round((plan.microMet.windFromDeg + 180) % 360);
+    weatherOutlook.summary = `Runtime wind reversal (${Math.round(params.runtimeWindShiftDeg)}°) active — new head bearing ${weatherOutlook.newHeadBearingDeg}° at ${plan.microMet.windSpeedMps} m/s.`;
+  }
 
   // 7. Evaluate all 8 proactive triggers
   const triggers: ProactiveTrigger[] = [];
@@ -403,6 +414,10 @@ export function evaluateProactiveIntelligence(params: {
 
   // Trigger 7: Line-production containment gap
   const gapFired = lineProdDeficitMPerHr > 0;
+  const survivingCount = params.survivingUnitCount ?? run.latestSnapshot.units.filter((u) => !u.failed).length;
+  const fleetCapRemaining = params.remainingFleetCapacity ??
+    round2(run.latestSnapshot.units.filter((u) => !u.failed).reduce((acc, u) => acc + u.remainingCapacity, 0));
+  const uncoveredList = params.uncoveredFrontIds ?? [];
   triggers.push({
     triggerId: "TRG-CONTAINMENT-GAP",
     title: "Containment Line-Production Deficit",
@@ -411,12 +426,20 @@ export function evaluateProactiveIntelligence(params: {
     metricLabel: "Capacity vs required",
     metricValue: `${deployedLineProdMPerHr} / ${plan.requiredLineProdMPerHr} m/hr`,
     thresholdLabel: "Deficit > 0 m/hr",
-    detail: gapFired
-      ? `Current roster trails projected perimeter growth by ${lineProdDeficitMPerHr} m/hr (need ~${extraEnginesSuggested} additional Type 6 engine equivalents).`
-      : `Deployed resources cover ${suppressionEffectivenessPct}% of required containment production rate.`,
-    recommendedAction: gapFired
-      ? `Request ${extraEnginesSuggested} additional engine/dozer strike team(s) or commit mutual-aid reserves.`
-      : "Maintain current suppression tempo.",
+    detail: isWindShiftMode
+      ? gapFired
+        ? `Fixed roster constraint: ${survivingCount} surviving unit(s) (${fleetCapRemaining} cap remaining) trail demand by ${lineProdDeficitMPerHr} m/hr${uncoveredList.length > 0 ? `; uncovered front(s): ${uncoveredList.join(", ")}` : ""}. No extra units permitted.`
+        : `Surviving roster (${survivingCount} unit(s), ${fleetCapRemaining} cap remaining) covers ${suppressionEffectivenessPct}% of required production rate.`
+      : gapFired
+        ? `Current roster trails projected perimeter growth by ${lineProdDeficitMPerHr} m/hr (need ~${extraEnginesSuggested} additional Type 6 engine equivalents).`
+        : `Deployed resources cover ${suppressionEffectivenessPct}% of required containment production rate.`,
+    recommendedAction: isWindShiftMode
+      ? gapFired
+        ? `Reallocate surviving ${survivingCount} unit(s) across highest-priority fronts using existing ${fleetCapRemaining} remaining capacity; accept documented deficit on lower-priority flanks (do NOT inject new units).`
+        : "Maintain adaptive multi-front allocation across surviving roster."
+      : gapFired
+        ? `Request ${extraEnginesSuggested} additional engine/dozer strike team(s) or commit mutual-aid reserves.`
+        : "Maintain current suppression tempo.",
     actionType: "REALLOCATE_UNITS",
   });
 

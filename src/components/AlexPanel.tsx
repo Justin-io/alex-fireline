@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { api, type LiveGatewayStatusPayload } from "../lib/api";
 import type { DatasetVersion } from "../core/contracts";
+import type { AlexControlAction } from "../core/alexControl";
 import { GeminiLiveClient, type LiveClientState } from "../lib/geminiLiveClient";
 
 export interface AlexNavTarget {
@@ -54,18 +55,20 @@ interface AlexPanelProps {
   activeSection?: string | null;
   onNavigateView: (view: string) => void;
   onNavigateTarget?: (target: AlexNavTarget) => void;
+  onControlActions?: (actions: AlexControlAction[]) => void;
   onLiveStateChange?: (state: LiveClientState) => void;
   onDatasetCreated?: (dataset: DatasetVersion, note?: string) => void;
 }
 
 const SUGGESTED_COMMANDS = [
-  "Where am I?",
+  "Open Live Lab 3D",
+  "Max liquid turbulence",
+  "Flip wind 180",
+  "Ignite spot at row 30 col 38",
+  "Drop retardant at row 32 col 35",
+  "Night thermal mode with auto orbit",
+  "Start monsoon rain",
   "Evaluate proactive triggers & threat score",
-  "Show feature importances",
-  "Show trigger policy",
-  "Show unknown data cleaner",
-  "Inspect the Fireline datasets",
-  "Compare the three scenarios",
 ];
 
 export const AlexPanel = React.forwardRef<AlexPanelHandle, AlexPanelProps>(function AlexPanel(
@@ -78,6 +81,7 @@ export const AlexPanel = React.forwardRef<AlexPanelHandle, AlexPanelProps>(funct
     activeSection = null,
     onNavigateView,
     onNavigateTarget,
+    onControlActions,
     onLiveStateChange,
     onDatasetCreated,
   },
@@ -280,6 +284,9 @@ export const AlexPanel = React.forwardRef<AlexPanelHandle, AlexPanelProps>(funct
             sectionTitle: evt.sectionTitle,
             headingMatch: evt.headingMatch,
           });
+          if (evt.controlActions && evt.controlActions.length > 0) {
+            onControlActions?.(evt.controlActions);
+          }
           if (evt.suggestedView) {
             triggerNav({
               viewId: evt.suggestedView,
@@ -461,6 +468,9 @@ export const AlexPanel = React.forwardRef<AlexPanelHandle, AlexPanelProps>(funct
           headingMatch: res.headingMatch,
         },
       ]);
+      if (res.controlActions && res.controlActions.length > 0) {
+        onControlActions?.(res.controlActions);
+      }
       if (res.suggestedView) {
         triggerNav({
           viewId: res.suggestedView,

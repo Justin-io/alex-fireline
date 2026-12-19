@@ -206,8 +206,8 @@ export function ScenariosView({
             </label>
 
             <label className="space-y-1">
-              <span className="text-[var(--ink-muted)]">Duration (minutes, step 10)</span>
-              <input type="number" min={30} max={360} step={10} value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))} className={inputClass} />
+              <span className="text-[var(--ink-muted)]">Duration (minutes, up to 1440 / 24h)</span>
+              <input type="number" min={30} max={1440} step={10} value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))} className={inputClass} />
             </label>
             <label className="space-y-1">
               <span className="text-[var(--ink-muted)]">Fuel Moisture Multiplier</span>

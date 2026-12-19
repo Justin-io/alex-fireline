@@ -9,6 +9,7 @@ export const CELL_AREA_HA = 1;
 export const DIAGONAL_DIST_M = Math.SQRT2 * CELL_SIZE_M; // ~141.421356 m
 export const TICK_MINUTES = 10;
 export const ENGINE_VERSION = "fireline-physics-1.0.0";
+export const PHYSICS_MODEL_VERSION = "rothermel-vanwagner-albini-2.0";
 
 export enum FireState {
   UNBURNED = "UNBURNED",
@@ -388,6 +389,10 @@ export interface FireUnit {
   cellsSuppressed: number;
   lastStateChangeMin: number;
   lastReason: string;
+  failed?: boolean;
+  failedAtMin?: number | null;
+  failureReason?: string | null;
+  frontId?: string | null;
 }
 
 export interface UnitStateTransition {
@@ -416,6 +421,16 @@ export interface AssignmentRecord {
   reason: string;
 }
 
+export interface SpottingEvent {
+  tick: number;
+  simulatedMinutes: number;
+  from: GridCoord;
+  to: GridCoord;
+  distanceM: number;
+  flameLengthM: number;
+  windToDeg: number;
+}
+
 export interface TickSnapshotSummary {
   tick: number;
   simulatedMinutes: number;
@@ -437,6 +452,16 @@ export interface TickSnapshotSummary {
   windFromDeg: number;
   assetExposureScore: number;
   stateHash: string;
+  // Advanced physics v2.0 telemetry (optional for backward compatibility)
+  crownCells?: number;
+  torchingCells?: number;
+  spotFireCount?: number;
+  maxFlameLengthM?: number;
+  totalFrpMw?: number;
+  vpdKpa?: number;
+  lengthToBreadthRatio?: number;
+  plumeTopM?: number;
+  avgFineFuelMoisturePct?: number;
 }
 
 export interface TickSnapshot {
@@ -449,6 +474,12 @@ export interface TickSnapshot {
   arrivalTimeMin: (number | null)[]; // length 4096
   units: FireUnit[];
   summary: TickSnapshotSummary;
+  // Optional advanced physics channels (backward-compatible)
+  crownState?: number[]; // length 4096 (0=none,1=surface,2=torching,3=active crown)
+  smolderHeat?: number[]; // length 4096 (0..100 int percent residual ember glow)
+  retardantLevel?: number[]; // length 4096 (0..100 int percent aerial/chemical retardant)
+  flameLengthM?: number[]; // length 4096 (rounded 1dp Byram flame length)
+  spottingEvents?: SpottingEvent[]; // active recent ember spotting trajectories
 }
 
 export interface RunMetrics {
@@ -544,7 +575,13 @@ export interface DomainEvent {
     | "scenario.comparison.completed"
     | "adaption.job.updated"
     | "provider.health.changed"
-    | "trigger.alert.fired";
+    | "trigger.alert.fired"
+    | "mission.checkpoint.created"
+    | "mission.disruption.applied"
+    | "mission.wind.changed"
+    | "mission.ignition.created"
+    | "simulation.replan.completed"
+    | "mission.evaluation.updated";
   schemaVersion: "1.0";
   occurredAt: string;
   sourceService: string;
@@ -660,4 +697,247 @@ export interface AuditLogEntry {
   target: string;
   outcome: "ALLOWED" | "DENIED" | "COMPLETED" | "FAILED";
   detail: string;
+}
+
+// ---- Mission 01: The Wind Shift (12th-Hour Challenge) Contracts ----
+
+export type SimulationSessionStatus = "RUNNING" | "PAUSED" | "COMPLETED";
+
+export type MissionPhase =
+  | "INITIALIZED"
+  | "PRE_DISRUPTION"
+  | "CHECKPOINT_READY"
+  | "DISRUPTED"
+  | "REPLANNING"
+  | "ADAPTED_RUNNING"
+  | "COMPLETED";
+
+export interface RuntimeEnvironmentSample {
+  tick: number;
+  simulatedMinutes: number;
+  windSpeedMps: number;
+  windFromDeg: number;
+  temperatureC: number;
+  relativeHumidityPct: number;
+  precipitationMmPerHr: number;
+  source: "INITIAL_SCENARIO" | "DISRUPTION_OVERRIDE" | "OPERATOR_UPDATE";
+  note: string;
+}
+
+export interface RuntimeEnvironmentState {
+  windSpeedMps: number;
+  windFromDeg: number;
+  temperatureC: number;
+  relativeHumidityPct: number;
+  precipitationMmPerHr: number;
+  windShiftPerHourDeg: number;
+  overrideActive: boolean;
+  updatedAtTick: number;
+  updatedAtMin: number;
+  previousWindSpeedMps: number | null;
+  previousWindFromDeg: number | null;
+  history: RuntimeEnvironmentSample[];
+}
+
+export interface WindShiftDisruptionConfig {
+  eventAtMinute: number;
+  wind: {
+    directionDeltaDeg: number;
+    speedMultiplier: number;
+  };
+  failedUnitId: string;
+  secondaryIgnition: GridCoord;
+}
+
+export type MissionInterventionKind =
+  | "WIND_REVERSAL"
+  | "WIND_SPEED_SPIKE"
+  | "UNIT_FAILURE"
+  | "SECONDARY_IGNITION"
+  | "AUTONOMOUS_REPLAN";
+
+export interface MissionIntervention {
+  interventionId: string;
+  kind: MissionInterventionKind;
+  tick: number;
+  simulatedMinutes: number;
+  appliedAt: string;
+  detail: string;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+}
+
+export interface MissionCheckpointMeta {
+  checkpointId: string;
+  missionId: string;
+  runId: string;
+  tick: number;
+  simulatedMinutes: number;
+  stateHash: string;
+  rngState: number;
+  environment: RuntimeEnvironmentState;
+  capturedAt: string;
+  burnedHectares: number;
+  burnedCellCount: number;
+  totalResourceConsumed: number;
+  totalTravelM: number;
+  unitCount: number;
+  activeUnitCount: number;
+}
+
+export interface FireFrontCluster {
+  frontId: string;
+  label: string;
+  cellCount: number;
+  activeFrontCells: number;
+  centroid: GridCoord;
+  peakIntensityKwM: number;
+  avgIntensityKwM: number;
+  spreadPotentialScore: number;
+  assetExposureScore: number;
+  priorityScore: number;
+  assignedUnitIds: string[];
+  requiredUnits: number;
+  deficitUnits: number;
+  cells: GridCoord[];
+}
+
+export interface ResourceDeficitReport {
+  totalSurvivingUnits: number;
+  eligibleUnitsNow: number;
+  failedUnits: number;
+  cooldownUnits: number;
+  suppressingUnits: number;
+  totalRemainingCapacity: number;
+  unmetFrontDemandUnits: number;
+  uncoveredFrontIds: string[];
+  summary: string;
+}
+
+export interface ReplanDecisionRecord {
+  replanId: string;
+  missionId: string;
+  runId: string;
+  tick: number;
+  simulatedMinutes: number;
+  previousStrategy: DispatchStrategyId;
+  strategySelected: DispatchStrategyId | "MULTI_FRONT_ADAPTIVE";
+  objectiveScoreJ: number;
+  replanningTimeMs: number;
+  fronts: Array<Omit<FireFrontCluster, "cells">>;
+  assignmentsCreated: AssignmentRecord[];
+  reassignedUnitIds: string[];
+  skippedUnitIds: Array<{ unitId: string; reason: string }>;
+  resourceDeficits: ResourceDeficitReport;
+  rationale: string;
+  createdAt: string;
+}
+
+export interface InvariantAuditResult {
+  passed: boolean;
+  burnedRestoredViolations: number;
+  capacityRestoreViolations: number;
+  resourceIncreaseViolations: number;
+  failedUnitReuseViolations: number;
+  unitCountIncreaseViolations: number;
+  teleportViolations: number;
+  cooldownBypassViolations: number;
+  details: string[];
+}
+
+export interface WindShiftEvaluationMetrics {
+  runId: string;
+  policyLabel: "ORIGINAL_STATIC" | "DYNAMIC_ADAPTED" | "LIVE_MISSION";
+  checkpointTick: number;
+  checkpointMinutes: number;
+  finalTick: number;
+  finalSimulatedMinutes: number;
+  checkpointBurnedHectares: number;
+  finalBurnedHectares: number;
+  additionalBurnedHectares: number;
+  additionalBurnedFromCheckpointPct: number;
+  replanningLatencyMs: number;
+  replanCount: number;
+  resourceConsumptionDelta: number;
+  totalResourceConsumed: number;
+  totalAdditionalTravelM: number;
+  totalTravelM: number;
+  unitUtilisationPct: number;
+  containedAfterDisruption: boolean;
+  containmentTimeAfterDisruptionMin: number | null;
+  coveredFronts: number;
+  totalFronts: number;
+  frontCoveragePct: number;
+  objectiveScoreJ: number;
+  invariants: InvariantAuditResult;
+}
+
+export interface WindShiftBranchSummary {
+  branchId: "ORIGINAL_STATIC" | "DYNAMIC_ADAPTED";
+  label: string;
+  strategyUsed: string;
+  initialBranchHash: string;
+  initialRngState: number;
+  disruptionHash: string;
+  metrics: WindShiftEvaluationMetrics;
+  summaries: TickSnapshotSummary[];
+  replanHistory: ReplanDecisionRecord[];
+  finalSnapshot: TickSnapshot;
+}
+
+export interface WindShiftComparisonResult {
+  comparisonId: string;
+  missionId: string;
+  checkpointId: string;
+  checkpointTick: number;
+  checkpointMinutes: number;
+  checkpointHash: string;
+  checkpointRngState: number;
+  disruption: WindShiftDisruptionConfig;
+  baselineBranch: WindShiftBranchSummary;
+  adaptiveBranch: WindShiftBranchSummary;
+  deltaBurnedHaSaved: number;
+  deltaBurnedPct: number | null;
+  deltaTravelM: number;
+  deltaResourceConsumed: number;
+  deltaObjectiveJ: number;
+  fairnessVerified: boolean;
+  methodologyNote: string;
+  createdAt: string;
+}
+
+export interface WindShiftMissionState {
+  missionId: string;
+  runId: string;
+  title: string;
+  phase: MissionPhase;
+  status: SimulationSessionStatus;
+  currentTick: number;
+  totalTicks: number;
+  currentSimulatedMinutes: number;
+  disruptionAtTick: number;
+  disruptionAtMinute: number;
+  disruptionApplied: boolean;
+  disruptionConfig: WindShiftDisruptionConfig;
+  appliedSecondaryIgnition: GridCoord | null;
+  failedUnitId: string | null;
+  runtimeEnvironment: RuntimeEnvironmentState;
+  immutableScenarioWeather: WeatherProfile;
+  checkpoint: MissionCheckpointMeta | null;
+  interventionHistory: MissionIntervention[];
+  replanHistory: ReplanDecisionRecord[];
+  activeFronts: Array<Omit<FireFrontCluster, "cells">>;
+  dynamicRiskSummary: {
+    meanRisk: number;
+    maxRisk: number;
+    highRiskCells: number;
+  };
+  evaluation: WindShiftEvaluationMetrics | null;
+  comparison: WindShiftComparisonResult | null;
+  invariants: InvariantAuditResult;
+  run: Omit<SimulationRun, "snapshots"> & { snapshotCount: number };
+  latestSnapshot: TickSnapshot;
+  createdAt: string;
+  updatedAt: string;
+  disclaimer: string;
 }

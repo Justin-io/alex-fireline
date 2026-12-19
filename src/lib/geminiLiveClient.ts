@@ -28,6 +28,7 @@ export interface LiveClientCallbacks {
     suggestedSection?: string;
     sectionTitle?: string;
     headingMatch?: string;
+    controlActions?: import("../core/alexControl").AlexControlAction[];
     runId?: string;
     evidenceRefs?: string[];
   }) => void;
@@ -245,6 +246,9 @@ export class GeminiLiveClient {
             suggestedSection: typeof msg.suggestedSection === "string" ? msg.suggestedSection : undefined,
             sectionTitle: typeof msg.sectionTitle === "string" ? msg.sectionTitle : undefined,
             headingMatch: typeof msg.headingMatch === "string" ? msg.headingMatch : undefined,
+            controlActions: Array.isArray(msg.controlActions)
+              ? (msg.controlActions as import("../core/alexControl").AlexControlAction[])
+              : undefined,
             runId: typeof msg.runId === "string" ? msg.runId : undefined,
             evidenceRefs: Array.isArray(msg.evidenceRefs)
               ? (msg.evidenceRefs as string[])

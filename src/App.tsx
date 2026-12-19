@@ -20,6 +20,7 @@ import {
   Sparkles,
   Sun,
   Users,
+  Wind,
   X,
 } from "lucide-react";
 import type {
@@ -31,6 +32,7 @@ import type {
   ScenarioComparisonResult,
   ScenarioConfig,
   SimulationRun,
+  WindShiftMissionState,
 } from "./core/contracts";
 import {
   api,
@@ -41,6 +43,7 @@ import {
   type TelemetryPayload,
 } from "./lib/api";
 import { AlexPanel, type AlexNavTarget, type AlexPanelHandle } from "./components/AlexPanel";
+import type { AlexControlAction } from "./core/alexControl";
 import type { LiveClientState } from "./lib/geminiLiveClient";
 import { ToggleSwitch } from "./components/ToggleSwitch";
 import { OverviewView } from "./views/OverviewView";
@@ -53,6 +56,7 @@ import { TacticalView } from "./views/TacticalView";
 import { OptimisationView } from "./views/OptimisationView";
 import { RunsView } from "./views/RunsView";
 import { ComparisonsView } from "./views/ComparisonsView";
+import { WindShiftMissionView } from "./views/WindShiftMissionView";
 import { AdaptionLabView } from "./views/AdaptionLabView";
 import { AdminView, AgentIntelView, ProvidersView } from "./views/ProvidersAndAdminViews";
 
@@ -127,6 +131,8 @@ export default function App() {
   });
   const [proactiveAlert, setProactiveAlert] = useState<ProactiveAlert | null>(null);
   const [activeView, setActiveView] = useState<ViewId>("overview");
+  const [mission01Open, setMission01Open] = useState(false);
+  const [windShiftMission, setWindShiftMission] = useState<WindShiftMissionState | null>(null);
   const [activeSection, setActiveSection] = useState<string | null>(null);
   const [spotlightReq, setSpotlightReq] = useState<{
     viewId: ViewId;
@@ -136,6 +142,7 @@ export default function App() {
   } | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [alexOpen, setAlexOpen] = useState(false);
+  const [alexControlBatch, setAlexControlBatch] = useState<{ seq: number; actions: AlexControlAction[] } | null>(null);
   const [liveSessionState, setLiveSessionState] = useState<LiveClientState>("IDLE");
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
   const alexRef = React.useRef<AlexPanelHandle | null>(null);
@@ -205,6 +212,7 @@ export default function App() {
         adpRes,
         audRes,
         telRes,
+        wmsRes,
       ] = await Promise.all([
         api.getSystemStatus(),
         api.getDatasets(),
@@ -218,6 +226,7 @@ export default function App() {
         api.getAdaptionStatus(),
         api.getAuditLogs(),
         api.getTelemetry(),
+        api.listWindShiftMissions().catch(() => ({ items: [] as WindShiftMissionState[] })),
       ]);
 
       const primaryDsItem =
@@ -249,6 +258,9 @@ export default function App() {
       setAdaption(adpRes);
       setAuditLogs(audRes.items);
       setTelemetry(telRes);
+      if (wmsRes.items.length > 0) {
+        setWindShiftMission(wmsRes.items[0]);
+      }
 
       const initialRunId =
         cmpRes.items[0]?.runs[2]?.runId ??
@@ -305,6 +317,20 @@ export default function App() {
               potentially120mHa: prev?.summary.potentially120mHa ?? 0,
             },
           }));
+        }
+        if (
+          ev.missionId &&
+          (ev.eventType === "mission.disruption.applied" ||
+            ev.eventType === "mission.checkpoint.created" ||
+            ev.eventType === "simulation.replan.completed" ||
+            ev.eventType === "mission.evaluation.updated")
+        ) {
+          void api
+            .getWindShiftMissionState(ev.missionId)
+            .then((st) => setWindShiftMission(st))
+            .catch(() => {
+              // Ignore non-Wind-Shift missions
+            });
         }
       } catch {
         // Ignore heartbeat frames
@@ -493,15 +519,119 @@ export default function App() {
   const activeRun = activeRunId ? runsFull[activeRunId] ?? null : null;
   const allLoadedRuns = Object.values(runsFull);
 
+  const syncMissionState = useCallback(
+    async (state: WindShiftMissionState) => {
+      setWindShiftMission(state);
+      setActiveRunId(state.runId);
+      await loadRunDetail(state.runId);
+      const [runsRes, misRes, evRes, audRes] = await Promise.all([
+        api.getRuns(),
+        api.getMissions(),
+        api.getEvents(),
+        api.getAuditLogs(),
+      ]);
+      setRunSummaries(runsRes.items);
+      setMissions(misRes.items);
+      setEvents(evRes.items);
+      setAuditLogs(audRes.items);
+    },
+    [loadRunDetail],
+  );
+
+  const handleStartWindShift = useCallback(
+    async (overrides?: Parameters<typeof api.startWindShiftMission>[0]) => {
+      const state = await api.startWindShiftMission({
+        datasetVersionId: dataset?.datasetVersionId,
+        ...overrides,
+      });
+      await syncMissionState(state);
+      return state;
+    },
+    [dataset?.datasetVersionId, syncMissionState],
+  );
+
+  const handleStepWindShift = useCallback(async () => {
+    if (!windShiftMission) return;
+    await api.stepRun(windShiftMission.runId);
+    const state = await api.getWindShiftMissionState(windShiftMission.missionId);
+    await syncMissionState(state);
+  }, [windShiftMission, syncMissionState]);
+
+  const handleAdvanceWindShift = useCallback(
+    async (targetTick: number) => {
+      if (!windShiftMission) return;
+      const state = await api.advanceWindShiftMission(windShiftMission.missionId, targetTick);
+      await syncMissionState(state);
+    },
+    [windShiftMission, syncMissionState],
+  );
+
+  const handleDisruptWindShift = useCallback(async () => {
+    if (!windShiftMission) return;
+    const state = await api.disruptWindShiftMission(windShiftMission.missionId);
+    await syncMissionState(state);
+  }, [windShiftMission, syncMissionState]);
+
+  const handleReplanWindShift = useCallback(async () => {
+    if (!windShiftMission) return;
+    const state = await api.replanWindShiftMission(windShiftMission.missionId);
+    await syncMissionState(state);
+  }, [windShiftMission, syncMissionState]);
+
+  const handleCompareWindShift = useCallback(async () => {
+    if (!windShiftMission) return;
+    await api.getWindShiftComparison(windShiftMission.missionId, true);
+    const state = await api.getWindShiftMissionState(windShiftMission.missionId);
+    await syncMissionState(state);
+  }, [windShiftMission, syncMissionState]);
+
   const navigateTo = useCallback((view: string) => {
+    setMission01Open(false);
     setActiveView(view as ViewId);
     setActiveSection(null);
     setSpotlightReq(null);
     setSidebarOpen(false);
   }, []);
 
+  const handleAlexControlActions = useCallback(
+    (actions: AlexControlAction[]) => {
+      if (!actions || actions.length === 0) return;
+      const mapActions: AlexControlAction[] = [];
+      for (const act of actions) {
+        if (act.type === "mission_control") {
+          if (act.action === "open") {
+            setMission01Open(true);
+          } else if (act.action === "close") {
+            setMission01Open(false);
+          } else if (act.action === "step") {
+            setMission01Open(true);
+            void handleStepWindShift();
+          } else if (act.action === "disrupt") {
+            setMission01Open(true);
+            void handleDisruptWindShift();
+          } else if (act.action === "replan") {
+            setMission01Open(true);
+            void handleReplanWindShift();
+          } else if (act.action === "compare") {
+            setMission01Open(true);
+            void handleCompareWindShift();
+          }
+        } else {
+          mapActions.push(act);
+        }
+      }
+      if (mapActions.length > 0) {
+        setMission01Open(false);
+        setActiveView("map");
+        setAlexControlBatch({ seq: Date.now() + Math.floor(Math.random() * 1000), actions: mapActions });
+      }
+    },
+    [handleStepWindShift, handleDisruptWindShift, handleReplanWindShift, handleCompareWindShift],
+  );
+
   const handleAlexNavigateTarget = useCallback((target: AlexNavTarget) => {
     const nextView = target.viewId as ViewId;
+    setMission01Open(false);
     setActiveView(nextView);
     setActiveSection(target.sectionId ?? null);
     setSidebarOpen(false);
@@ -591,6 +721,45 @@ export default function App() {
       );
     }
 
+    if (mission01Open) {
+      return (
+        <WindShiftMissionView
+          dataset={dataset}
+          mission={windShiftMission}
+          runSnapshots={activeRun?.runId === windShiftMission?.runId ? activeRun?.snapshots ?? [] : []}
+          riskLayer={riskLayer}
+          dark={dark}
+          onStartMission={handleStartWindShift}
+          onStepTick={handleStepWindShift}
+          onAdvanceToTick={handleAdvanceWindShift}
+          onTriggerDisruption={handleDisruptWindShift}
+          onExecuteReplan={handleReplanWindShift}
+          onRunComparison={handleCompareWindShift}
+          onUpdateEnvironment={async (patch, note) => {
+            if (!windShiftMission) return;
+            const next = await api.updateMissionEnvironment(windShiftMission.missionId, {
+              ...patch,
+              ...(note ? { note } : {}),
+            });
+            await syncMissionState(next);
+          }}
+          onAutoDemo={async (overrides) => {
+            const started = await api.startWindShiftMission({
+              datasetVersionId: dataset.datasetVersionId,
+              ...overrides,
+            });
+            const disruptTick = started.disruptionAtTick;
+            await api.advanceWindShiftMission(started.missionId, disruptTick);
+            await api.disruptWindShiftMission(started.missionId);
+            await api.replanWindShiftMission(started.missionId);
+            await api.getWindShiftComparison(started.missionId, true);
+            const finalState = await api.advanceWindShiftMission(started.missionId, started.totalTicks);
+            await syncMissionState(finalState);
+          }}
+        />
+      );
+    }
+
     switch (activeView) {
       case "overview":
         return (
@@ -615,6 +784,17 @@ export default function App() {
             dark={dark}
             offlineMode={offlineMode}
             onIngestRealLocation={(lat, lng) => handleIngestRealLocation(lat, lng)}
+            secondaryIgnition={
+              windShiftMission?.runId === activeRun.runId
+                ? windShiftMission.appliedSecondaryIgnition
+                : null
+            }
+            previousWindFromDeg={
+              windShiftMission?.runId === activeRun.runId
+                ? windShiftMission.runtimeEnvironment.previousWindFromDeg
+                : null
+            }
+            alexControlBatch={alexControlBatch}
           />
         ) : (
           <div className="p-6 text-xs text-[var(--ink-muted)]">Select a simulation run to inspect the grid.</div>
@@ -683,6 +863,7 @@ export default function App() {
             dark={dark}
             onRunNewComparison={() => handleRunComparison()}
             onSelectRun={(id) => void handleSelectRun(id, true)}
+            windShiftComparison={windShiftMission?.comparison ?? null}
           />
         );
       case "agents":
@@ -886,6 +1067,26 @@ export default function App() {
           } fixed lg:sticky lg:self-start lg:h-[calc(100vh-3.5rem)] top-14 bottom-0 left-0 z-30 w-56 shrink-0 border-r border-[var(--rule)] bg-[var(--bg-surface)] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-y-auto flex flex-col justify-between`}
         >
           <nav className="p-3 space-y-5" aria-label="Primary console navigation">
+            <button
+              type="button"
+              onClick={() => {
+                setMission01Open(true);
+                setSidebarOpen(false);
+              }}
+              className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                mission01Open
+                  ? "bg-[var(--fire)] border-[var(--fire)] text-white"
+                  : "border-[var(--fire)]/60 bg-[var(--fire-soft)] text-[var(--fire)] hover:bg-[var(--fire)] hover:text-white"
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Wind className="w-3.5 h-3.5 shrink-0" />
+                Mission 01: Wind Shift
+              </span>
+              {windShiftMission && (
+                <span className="font-mono text-[10px]">T+{windShiftMission.currentSimulatedMinutes}m</span>
+              )}
+            </button>
             {NAV_GROUPS.map((group) => (
               <div key={group.title}>
                 <p className="px-3 mb-1.5 text-[10px] font-mono uppercase tracking-wider text-[var(--ink-muted)]">
@@ -894,7 +1095,7 @@ export default function App() {
                 <div className="space-y-0.5">
                   {group.items.map((item) => {
                     const Icon = item.icon;
-                    const active = activeView === item.id;
+                    const active = !mission01Open && activeView === item.id;
                     return (
                       <button
                         key={item.id}
@@ -928,7 +1129,7 @@ export default function App() {
         </aside>
 
         <main className="flex-1 min-w-0 p-4 sm:p-6 overflow-x-hidden">
-          <div key={activeView} className="view-enter max-w-[1440px] mx-auto">
+          <div key={mission01Open ? "mission-01" : activeView} className="view-enter max-w-[1440px] mx-auto">
             {renderMainContent()}
           </div>
         </main>
@@ -944,6 +1145,7 @@ export default function App() {
         activeSection={activeSection}
         onNavigateView={navigateTo}
         onNavigateTarget={handleAlexNavigateTarget}
+        onControlActions={handleAlexControlActions}
         onLiveStateChange={setLiveSessionState}
         onDatasetCreated={(next) => void handleDatasetCreated(next)}
       />

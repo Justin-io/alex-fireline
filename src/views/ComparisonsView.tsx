@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { PlayCircle } from "lucide-react";
-import { ScenarioComparisonResult, SimulationRun } from "../core/contracts";
+import { ScenarioComparisonResult, SimulationRun, WindShiftComparisonResult } from "../core/contracts";
 import { EChartBox } from "../components/EChartBox";
 
 interface ComparisonsViewProps {
@@ -9,6 +9,7 @@ interface ComparisonsViewProps {
   dark: boolean;
   onRunNewComparison: () => Promise<void>;
   onSelectRun: (runId: string) => void;
+  windShiftComparison?: WindShiftComparisonResult | null;
 }
 
 export function ComparisonsView({
@@ -17,6 +18,7 @@ export function ComparisonsView({
   dark,
   onRunNewComparison,
   onSelectRun,
+  windShiftComparison = null,
 }: ComparisonsViewProps) {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [running, setRunning] = useState(false);
@@ -248,6 +250,56 @@ export function ComparisonsView({
         </table>
         <p className="mt-3 text-[11px] text-[var(--ink-muted)]">{cmp.methodologyNote}</p>
       </section>
+
+      {windShiftComparison && (
+        <section className="surface p-4 space-y-3 border-l-2 border-l-[var(--fire)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold font-display text-[var(--ink)]">
+                Mission 01 Checkpoint Fork — Original Static vs Dynamic Adapted
+              </h2>
+              <p className="text-[11px] font-mono text-[var(--ink-muted)]">
+                {windShiftComparison.comparisonId} · Forked @ T+{windShiftComparison.checkpointMinutes}m (tick{" "}
+                {windShiftComparison.checkpointTick}) · Hash {windShiftComparison.checkpointHash.slice(0, 10)}
+              </p>
+            </div>
+            <span className="text-[11px] font-mono text-[var(--sage-strong)]">
+              {windShiftComparison.fairnessVerified ? "FAIRNESS VERIFIED" : "CHECK INVARIANTS"}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs font-mono tnum">
+              <thead>
+                <tr className="border-b border-[var(--rule)] text-left text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+                  <th className="py-2 font-medium">Branch</th>
+                  <th className="py-2 font-medium text-right">+Δ Burned (ha)</th>
+                  <th className="py-2 font-medium text-right">Replan (ms)</th>
+                  <th className="py-2 font-medium text-right">Δ Resource</th>
+                  <th className="py-2 font-medium text-right">Δ Travel (m)</th>
+                  <th className="py-2 font-medium text-right">Util %</th>
+                  <th className="py-2 font-medium text-right">Front Cov</th>
+                  <th className="py-2 font-medium text-right">Obj J</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--rule)]">
+                {[windShiftComparison.baselineBranch, windShiftComparison.adaptiveBranch].map((b) => (
+                  <tr key={b.branchId}>
+                    <td className="py-2 font-sans font-medium text-[var(--ink)]">{b.label}</td>
+                    <td className="py-2 text-right">{b.metrics.additionalBurnedHectares}</td>
+                    <td className="py-2 text-right">{b.metrics.replanningLatencyMs}</td>
+                    <td className="py-2 text-right">{b.metrics.resourceConsumptionDelta}</td>
+                    <td className="py-2 text-right">{Math.round(b.metrics.totalAdditionalTravelM)}</td>
+                    <td className="py-2 text-right">{b.metrics.unitUtilisationPct}%</td>
+                    <td className="py-2 text-right">{b.metrics.frontCoveragePct}%</td>
+                    <td className="py-2 text-right font-semibold">{b.metrics.objectiveScoreJ}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[11px] text-[var(--ink-muted)]">{windShiftComparison.methodologyNote}</p>
+        </section>
+      )}
     </div>
   );
 }

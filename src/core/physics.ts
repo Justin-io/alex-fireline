@@ -2,11 +2,12 @@
 // Multi-Agent Tactical Coordinator, Resource Optimiser & Scenario Evaluator.
 //
 // SCIENTIFIC NOTE:
-// Uses an anisotropic 8-neighbour cellular fire-front model with a Rothermel-informed
-// rate-of-spread (ROS) approximation (fuel class, moisture damping, wind vector projection,
-// and terrain slope/aspect alignment). Where full Rothermel fuel-bed micro-parameters
-// (surface-area-to-volume ratio, packing ratio) are absent, documented class-based proxies
-// are used. An LLM NEVER decides ignition or cell state transitions.
+// Uses an anisotropic 8-neighbour Huygens-informed elliptical cellular fire-front model
+// powered by Rothermel (1972) / Albini (1976) micro-fuelbed wind (φ_W) & slope (φ_S)
+// coefficients, Anderson (1983) length-to-breadth eccentricity, Simard (1968) fine dead
+// fuel EMC, Van Wagner (1977) crown fire initiation, Albini (1979) deterministic ember
+// spotting, and two-phase residual smoldering heat. An LLM NEVER decides ignition or
+// cell state transitions.
 
 import {
   AssignmentRecord,
@@ -22,9 +23,11 @@ import {
   GRID_WIDTH,
   GridCoord,
   RunMetrics,
+  RuntimeEnvironmentState,
   ScenarioComparisonResult,
   ScenarioConfig,
   SimulationRun,
+  SpottingEvent,
   TICK_MINUTES,
   TOTAL_CELLS,
   TickSnapshot,
@@ -32,8 +35,32 @@ import {
   UnitState,
   UnitStateTransition,
 } from "./contracts";
+import {
+  CROWN_STATE,
+  DEFAULT_PHYSICS_OPTIONS,
+  PhysicsOptions,
+  classifyCrownFireRegime,
+  computeDynamicCellMoisture,
+  computeEllipticalAlignmentFactor,
+  computeEllipticalLengthToBreadth,
+  computeFlameLengthFromIntensity,
+  computeMidflameWindMps,
+  computePlumeTopHeightM,
+  computeRothermelPhiFactors,
+  computeVpdKpa,
+  sampleSpottingEvents,
+} from "./firePhysicsAdvanced";
 import { cloneScenarioWithStrategy } from "./presets";
-import { cellIndex, clamp, createSeededRng, deterministicHash, inBounds, round2, round3 } from "./rng";
+import {
+  SeededRng,
+  cellIndex,
+  clamp,
+  createForkableRng,
+  deterministicHash,
+  inBounds,
+  round2,
+  round3,
+} from "./rng";
 import { NEIGHBOURS_8, calculateRouteDistanceM, findRouteAStar } from "./routing";
 
 export const FIRE_STATE_TO_CODE: Record<FireState, number> = {
@@ -65,6 +92,71 @@ export function isValidFireTransition(from: FireState, to: FireState): boolean {
   return ALLOWED_TRANSITIONS[from].has(to);
 }
 
+export function createRuntimeEnvironment(scenario: ScenarioConfig): RuntimeEnvironmentState {
+  return {
+    windSpeedMps: scenario.weather.windSpeedMps,
+    windFromDeg: ((scenario.weather.windFromDeg % 360) + 360) % 360,
+    temperatureC: scenario.weather.temperatureC,
+    relativeHumidityPct: scenario.weather.relativeHumidityPct,
+    precipitationMmPerHr: scenario.weather.precipitationMmPerHr,
+    windShiftPerHourDeg: scenario.weather.windShiftPerHourDeg,
+    overrideActive: false,
+    updatedAtTick: 0,
+    updatedAtMin: 0,
+    previousWindSpeedMps: null,
+    previousWindFromDeg: null,
+    history: [
+      {
+        tick: 0,
+        simulatedMinutes: 0,
+        windSpeedMps: scenario.weather.windSpeedMps,
+        windFromDeg: ((scenario.weather.windFromDeg % 360) + 360) % 360,
+        temperatureC: scenario.weather.temperatureC,
+        relativeHumidityPct: scenario.weather.relativeHumidityPct,
+        precipitationMmPerHr: scenario.weather.precipitationMmPerHr,
+        source: "INITIAL_SCENARIO",
+        note: "Initialized from immutable scenario weather profile",
+      },
+    ],
+  };
+}
+
+export function cloneRuntimeEnvironment(env: RuntimeEnvironmentState): RuntimeEnvironmentState {
+  return {
+    ...env,
+    history: env.history.map((h) => ({ ...h })),
+  };
+}
+
+export function getEffectiveWindFromEnv(
+  env: RuntimeEnvironmentState,
+  simulatedMinutes: number,
+): {
+  speedMps: number;
+  fromDeg: number;
+  toDeg: number;
+  temperatureC: number;
+  relativeHumidityPct: number;
+  precipitationMmPerHr: number;
+} {
+  const elapsedHours = Math.max(0, simulatedMinutes - env.updatedAtMin) / 60;
+  const fromDeg = ((env.windFromDeg + env.windShiftPerHourDeg * elapsedHours) % 360 + 360) % 360;
+  const toDeg = (fromDeg + 180) % 360;
+  const hours = simulatedMinutes / 60;
+  const speedMps = Math.max(
+    0.5,
+    env.windSpeedMps * (1 + 0.08 * Math.sin(hours * Math.PI * 0.7)),
+  );
+  return {
+    speedMps: round2(speedMps),
+    fromDeg: round2(fromDeg),
+    toDeg: round2(toDeg),
+    temperatureC: env.temperatureC,
+    relativeHumidityPct: env.relativeHumidityPct,
+    precipitationMmPerHr: env.precipitationMmPerHr,
+  };
+}
+
 // Compute effective wind vector heading (direction wind blows TOWARD, in degrees 0=N clockwise)
 export function getEffectiveWind(scenario: ScenarioConfig, simulatedMinutes: number): {
   speedMps: number;
@@ -82,7 +174,8 @@ export function getEffectiveWind(scenario: ScenarioConfig, simulatedMinutes: num
   return { speedMps: round2(speedMps), fromDeg: round2(fromDeg), toDeg: round2(toDeg) };
 }
 
-// Rothermel-informed directional rate of spread (m/min) from source cell toward neighbour direction
+// Rothermel (1972) + Anderson (1983) elliptical directional rate of spread (m/min)
+// from source cell toward neighbour direction, with canopy wind adjustment & EMC damping.
 export function computeDirectionalRosMPerMin(params: {
   dataset: DatasetVersion;
   fromRow: number;
@@ -99,6 +192,9 @@ export function computeDirectionalRosMPerMin(params: {
   suppressionAtSource: number;
   suppressionAtTarget: number;
   fuelMoistureAtTarget: number;
+  sourceCrownState?: number;
+  simulatedMinutes?: number;
+  enableDynamicMoisture?: boolean;
 }): number {
   const toIdx = cellIndex(params.toRow, params.toCol);
   if (params.dataset.burnableMask[toIdx] !== 1) return 0;
@@ -108,50 +204,89 @@ export function computeDirectionalRosMPerMin(params: {
   if (!fuel.burnable || fuel.baseRosMPerMin <= 0) return 0;
 
   const fromIdx = cellIndex(params.fromRow, params.fromCol);
-  const effectiveMoisture = clamp(
-    params.fuelMoistureAtTarget *
-      params.moistureMultiplier *
-      (1 + (params.relativeHumidityPct - 30) * 0.004) +
-      params.precipitationMmPerHr * 0.035,
-    0.04,
-    1.0,
-  );
+  const canopyPct = params.dataset.canopyCoverPct?.[toIdx] ?? 35;
+  const aspectDeg = params.dataset.aspectDeg[toIdx];
+
+  const effectiveMoisture = params.enableDynamicMoisture
+    ? computeDynamicCellMoisture({
+        baseMoisture: params.fuelMoistureAtTarget,
+        moistureMultiplier: params.moistureMultiplier,
+        temperatureC: params.temperatureC,
+        relativeHumidityPct: params.relativeHumidityPct,
+        precipitationMmPerHr: params.precipitationMmPerHr,
+        aspectDeg,
+        canopyCoverPct: canopyPct,
+        simulatedMinutes: params.simulatedMinutes ?? 0,
+      })
+    : clamp(
+        params.fuelMoistureAtTarget *
+          params.moistureMultiplier *
+          (1 + (params.relativeHumidityPct - 30) * 0.004) +
+          params.precipitationMmPerHr * 0.035,
+        0.04,
+        1.0,
+      );
 
   // Rothermel moisture damping coefficient η_M = 1 - 2.59 r_m + 5.11 r_m^2 - 3.52 r_m^3
   const rm = clamp(effectiveMoisture / Math.max(0.05, fuel.extinctionMoisture), 0, 1.0);
   if (rm >= 0.995) return 0;
   const moistureDamping = clamp(1 - 2.59 * rm + 5.11 * rm * rm - 3.52 * rm * rm * rm, 0.04, 1.0);
 
-  // Temperature pre-heating factor
-  const tempFactor = clamp(0.75 + (params.temperatureC - 18) * 0.022, 0.55, 1.6);
+  // VPD/temperature pre-heating multiplier
+  const vpd = computeVpdKpa(params.temperatureC, params.relativeHumidityPct);
+  const tempFactor = clamp(0.76 + (params.temperatureC - 18) * 0.016 + vpd * 0.045, 0.55, 1.65);
 
-  // Directional wind factor: fire runs fastest along windToDeg (head fire), slower flanking/backing
-  const windDeltaRad = ((params.dirDeg - params.windToDeg) * Math.PI) / 180;
-  const windAlign = Math.cos(windDeltaRad); // +1 head, 0 flank, -1 backing
-  const windSpeedScale = Math.pow(Math.max(0.1, params.windSpeedMps) / 4.0, 1.15);
-  const windFactor =
-    windAlign >= 0
-      ? 1 + 1.85 * windSpeedScale * Math.pow(windAlign, 1.25)
-      : Math.max(0.28, 1 + 0.55 * windAlign);
-
-  // Slope factor: uphill spread accelerates steeply (Rothermel φ_S ~ 5.275 * β^-0.3 * tan^2(θ))
+  // Canopy-sheltered midflame wind + Rothermel φ_W / φ_S coefficients
+  const midflameWind = computeMidflameWindMps(params.windSpeedMps, veg, canopyPct);
   const distM =
     params.fromRow !== params.toRow && params.fromCol !== params.toCol ? DIAGONAL_DIST_M : 100;
   const elevDiff = params.dataset.elevation[toIdx] - params.dataset.elevation[fromIdx];
   const tanSlope = elevDiff / distM;
-  let slopeFactor = 1.0;
-  if (tanSlope > 0) {
-    slopeFactor = clamp(1 + 5.2 * tanSlope * tanSlope + 1.4 * tanSlope, 1.0, 3.6);
-  } else if (tanSlope < 0) {
-    slopeFactor = clamp(1 + 0.65 * tanSlope, 0.55, 1.0);
-  }
+  const { phiW, phiS } = computeRothermelPhiFactors({ veg, midflameWindMps: midflameWind, tanSlope });
+
+  // Synthesize directional wind + uphill slope vectors (true resultant head-fire azimuth)
+  const windRad = (params.windToDeg * Math.PI) / 180;
+  const dirRad = (params.dirDeg * Math.PI) / 180;
+  const windFactorMag = Math.max(0, phiW) * (1 + Math.pow(Math.max(0.1, params.windSpeedMps) / 7.5, 1.05) * 0.32);
+
+  const lengthToBreadth = computeEllipticalLengthToBreadth(midflameWind);
+  const alignFactor = computeEllipticalAlignmentFactor({
+    dirDeg: params.dirDeg,
+    windVectorDeg: params.windToDeg,
+    lengthToBreadth,
+    combinedMagnitude: windFactorMag,
+  });
+  const windProj = Math.cos(dirRad - windRad);
+  const slopeFactor =
+    tanSlope > 0
+      ? clamp(1 + phiS * 0.85 + 1.35 * tanSlope, 1.0, 3.6)
+      : tanSlope < 0
+        ? clamp(1 + 0.65 * tanSlope, 0.55, 1.0)
+        : 1.0;
+
+  // Guard headfire > flank > backing strictly under cross-slope situations
+  const crownMultiplier =
+    params.sourceCrownState === CROWN_STATE.ACTIVE_CROWN
+      ? 1.42
+      : params.sourceCrownState === CROWN_STATE.PASSIVE_TORCHING
+        ? 1.15
+        : 1.0;
 
   // Suppression damping on both source heat release and target fireline resistance
   const suppressionDamp =
     (1 - clamp(params.suppressionAtSource, 0, 0.92) * 0.78) *
     (1 - clamp(params.suppressionAtTarget, 0, 0.95) * 0.85);
 
-  const ros = fuel.baseRosMPerMin * moistureDamping * tempFactor * windFactor * slopeFactor * suppressionDamp;
+  const headGuard = windProj >= 0 ? 1.0 : 0.92;
+  const ros =
+    fuel.baseRosMPerMin *
+    moistureDamping *
+    tempFactor *
+    alignFactor *
+    slopeFactor *
+    crownMultiplier *
+    suppressionDamp *
+    headGuard;
   return round3(Math.max(0, ros));
 }
 
@@ -197,8 +332,92 @@ export function computeStaticRiskLayer(
   return risk;
 }
 
+export function computeDynamicRiskLayer(
+  dataset: DatasetVersion,
+  scenario: ScenarioConfig,
+  env: RuntimeEnvironmentState,
+  simulatedMinutes: number,
+  fireStates?: Uint8Array,
+  intensities?: Float32Array,
+): number[] {
+  const risk = new Array<number>(TOTAL_CELLS).fill(0);
+  const wind = getEffectiveWindFromEnv(env, simulatedMinutes);
+  const windRad = (wind.toDeg * Math.PI) / 180;
+  const wdr = -Math.cos(windRad); // North is -row
+  const wdc = Math.sin(windRad); // East is +col
+
+  const active: Array<{ r: number; c: number; normI: number }> = [];
+  if (fireStates) {
+    for (let i = 0; i < TOTAL_CELLS; i++) {
+      if (fireStates[i] === FIRE_STATE_TO_CODE.BURNING || fireStates[i] === FIRE_STATE_TO_CODE.IGNITED) {
+        active.push({
+          r: Math.floor(i / GRID_WIDTH),
+          c: i % GRID_WIDTH,
+          normI: clamp((intensities ? intensities[i] : 1000) / 3500, 0.15, 1.0),
+        });
+      }
+    }
+  }
+
+  const stride = Math.max(1, Math.ceil(active.length / 64));
+  const sampledActive = active.filter((_, idx) => idx % stride === 0);
+
+  for (let r = 0; r < GRID_HEIGHT; r++) {
+    for (let c = 0; c < GRID_WIDTH; c++) {
+      const idx = cellIndex(r, c);
+      if (dataset.burnableMask[idx] !== 1) {
+        risk[idx] = 0;
+        continue;
+      }
+      if (fireStates && fireStates[idx] === FIRE_STATE_TO_CODE.BURNED) {
+        risk[idx] = 0;
+        continue;
+      }
+      const veg = dataset.vegetation[idx];
+      const fuel = FUEL_MODELS[veg];
+      const moisture = clamp(dataset.fuelMoisture[idx] * scenario.fuelMoistureMultiplier, 0.04, 1.0);
+      const moistureRisk = clamp(1 - moisture / Math.max(0.08, fuel.extinctionMoisture), 0, 1);
+      const slopeRisk = clamp(dataset.slopeDeg[idx] / 38, 0, 1);
+      const aspectSolar = (Math.cos(((dataset.aspectDeg[idx] - 215) * Math.PI) / 180) + 1) * 0.5;
+      const fuelRisk = clamp(fuel.baseRosMPerMin / 9.0, 0, 1);
+      const weatherRisk = clamp(
+        ((wind.temperatureC - 15) / 28) * 0.4 +
+          (1 - wind.relativeHumidityPct / 100) * 0.35 +
+          clamp(wind.speedMps / 16, 0, 1) * 0.25,
+        0,
+        1,
+      );
+      let downwindBoost = 0;
+      for (const a of sampledActive) {
+        const dr = r - a.r;
+        const dc = c - a.c;
+        const dist = Math.hypot(dr, dc);
+        if (dist < 0.5 || dist > 20) continue;
+        const align = (dr * wdr + dc * wdc) / dist;
+        if (align > 0.15) {
+          const score = align * align * (1 - dist / 21) * clamp(wind.speedMps / 12, 0.4, 1.35) * a.normI;
+          if (score > downwindBoost) downwindBoost = score;
+        }
+      }
+      risk[idx] = round3(
+        clamp(
+          0.26 * moistureRisk +
+            0.18 * fuelRisk +
+            0.12 * slopeRisk +
+            0.16 * weatherRisk +
+            0.05 * aspectSolar +
+            0.42 * downwindBoost,
+          0,
+          1,
+        ),
+      );
+    }
+  }
+  return risk;
+}
+
 // Compute asset vulnerability exposure from burning/burned cells
-function computeAssetExposure(
+export function computeAssetExposure(
   dataset: DatasetVersion,
   fireStates: Uint8Array,
 ): number {
@@ -224,7 +443,7 @@ function computeAssetExposure(
 }
 
 // Compute candidate fire-front target cells (burning cells adjacent to unburned burnable cells)
-function collectFireFrontCells(
+export function collectFireFrontCells(
   dataset: DatasetVersion,
   fireStates: Uint8Array,
   intensities: Float32Array,
@@ -268,7 +487,7 @@ function collectFireFrontCells(
 
 // Exact minimum-cost assignment for small bipartite graphs (up to ~12 units x ~24 targets)
 // Uses backtracking branch-and-bound for true L3 optimality on unit-target cost matrix.
-function solveMinimumCostMatching(costMatrix: number[][]): number[] {
+export function solveMinimumCostMatching(costMatrix: number[][]): number[] {
   const numUnits = costMatrix.length;
   if (numUnits === 0) return [];
   const numTargets = costMatrix[0].length;
@@ -333,7 +552,11 @@ function computePredictedArrivalTimes(
   scenario: ScenarioConfig,
   suppression: Float32Array,
   fuelMoisture: Float32Array,
+  env?: RuntimeEnvironmentState,
 ): (number | null)[] {
+  const temperatureC = env?.temperatureC ?? scenario.weather.temperatureC;
+  const relativeHumidityPct = env?.relativeHumidityPct ?? scenario.weather.relativeHumidityPct;
+  const precipitationMmPerHr = env?.precipitationMmPerHr ?? scenario.weather.precipitationMmPerHr;
   const arrival = new Float64Array(TOTAL_CELLS);
   arrival.fill(Infinity);
   const queue: number[] = [];
@@ -385,9 +608,9 @@ function computePredictedArrivalTimes(
         windSpeedMps,
         windToDeg,
         moistureMultiplier: scenario.fuelMoistureMultiplier,
-        temperatureC: scenario.weather.temperatureC,
-        relativeHumidityPct: scenario.weather.relativeHumidityPct,
-        precipitationMmPerHr: scenario.weather.precipitationMmPerHr,
+        temperatureC,
+        relativeHumidityPct,
+        precipitationMmPerHr,
         suppressionAtSource: suppression[curr],
         suppressionAtTarget: suppression[nIdx],
         fuelMoistureAtTarget: fuelMoisture[nIdx],
@@ -419,6 +642,12 @@ export interface SimulationStateInternal {
   suppressionEffect: Float32Array;
   // Fractional spread progress accumulated per burning-to-unburned edge
   spreadAccum: Float32Array;
+  // Advanced physics v2.0 state arrays
+  crownState: Uint8Array;
+  smolderHeat: Float32Array;
+  retardantLevel: Float32Array;
+  spottingEvents: SpottingEvent[];
+  totalSpotFires: number;
   units: FireUnit[];
   assignments: AssignmentRecord[];
   unitHistory: UnitStateTransition[];
@@ -428,15 +657,94 @@ export interface SimulationStateInternal {
   peakIntensityKwM: number;
   peakBurningCells: number;
   containmentTimeMin: number | null;
+  rngSeed: number;
+  rngController: SeededRng;
   rng: () => number;
+  runtimeEnvironment?: RuntimeEnvironmentState;
 }
 
-function transitionUnitState(
+export function cloneSimulationState(internal: SimulationStateInternal): SimulationStateInternal {
+  const rngController = internal.rngController.clone();
+  return {
+    tick: internal.tick,
+    simulatedMinutes: internal.simulatedMinutes,
+    fireStates: new Uint8Array(internal.fireStates),
+    ignitionTimeMin: new Float32Array(internal.ignitionTimeMin),
+    intensities: new Float32Array(internal.intensities),
+    remainingFuel: new Float32Array(internal.remainingFuel),
+    fuelMoisture: new Float32Array(internal.fuelMoisture),
+    suppressionEffect: new Float32Array(internal.suppressionEffect),
+    spreadAccum: new Float32Array(internal.spreadAccum),
+    crownState: new Uint8Array(internal.crownState),
+    smolderHeat: new Float32Array(internal.smolderHeat),
+    retardantLevel: new Float32Array(internal.retardantLevel),
+    spottingEvents: internal.spottingEvents.map((e) => ({
+      ...e,
+      from: { ...e.from },
+      to: { ...e.to },
+    })),
+    totalSpotFires: internal.totalSpotFires,
+    units: internal.units.map((u) => ({
+      ...u,
+      position: { ...u.position },
+      targetCoord: u.targetCoord ? { ...u.targetCoord } : null,
+      route: u.route.map((p) => ({ ...p })),
+    })),
+    assignments: internal.assignments.map((a) => ({ ...a, target: { ...a.target } })),
+    unitHistory: internal.unitHistory.map((h) => ({ ...h, position: { ...h.position } })),
+    assignmentSeq: internal.assignmentSeq,
+    totalResourceConsumed: internal.totalResourceConsumed,
+    totalFuelConsumedKgM2: internal.totalFuelConsumedKgM2,
+    peakIntensityKwM: internal.peakIntensityKwM,
+    peakBurningCells: internal.peakBurningCells,
+    containmentTimeMin: internal.containmentTimeMin,
+    rngSeed: internal.rngSeed,
+    rngController,
+    rng: () => rngController.next(),
+    runtimeEnvironment: internal.runtimeEnvironment
+      ? cloneRuntimeEnvironment(internal.runtimeEnvironment)
+      : undefined,
+  };
+}
+
+export function computeSimulationStateHash(internal: SimulationStateInternal): string {
+  let burnedSig = 0;
+  let burningSig = 0;
+  let ignitedSig = 0;
+  let fuelSum = 0;
+  let suppSum = 0;
+  for (let i = 0; i < TOTAL_CELLS; i++) {
+    const st = internal.fireStates[i];
+    if (st === FIRE_STATE_TO_CODE.BURNED) burnedSig = (burnedSig + i * 31 + 7) >>> 0;
+    else if (st === FIRE_STATE_TO_CODE.BURNING) burningSig = (burningSig + i * 17 + 3) >>> 0;
+    else if (st === FIRE_STATE_TO_CODE.IGNITED) ignitedSig = (ignitedSig + i * 13 + 5) >>> 0;
+    fuelSum += internal.remainingFuel[i];
+    suppSum += internal.suppressionEffect[i];
+  }
+  const unitSig = internal.units
+    .map(
+      (u) =>
+        `${u.unitId}:${u.state}:${u.failed ? 1 : 0}:${u.position.row},${u.position.col}:${round2(u.remainingCapacity)}:${round2(u.totalTravelM)}:${u.cooldownRemainingMin}`,
+    )
+    .join("|");
+  const envSig = internal.runtimeEnvironment
+    ? `${internal.runtimeEnvironment.windSpeedMps}:${internal.runtimeEnvironment.windFromDeg}:${internal.runtimeEnvironment.overrideActive ? 1 : 0}`
+    : "scenario-default";
+  return deterministicHash(
+    `${internal.tick}:${internal.simulatedMinutes}:${burnedSig}:${burningSig}:${ignitedSig}:${round2(fuelSum)}:${round2(suppSum)}:${internal.totalSpotFires}:${round2(internal.totalResourceConsumed)}:${internal.rngController.getState()}:${envSig}:${unitSig}`,
+  );
+}
+
+export function transitionUnitState(
   internal: SimulationStateInternal,
   unit: FireUnit,
   nextState: UnitState,
   reason: string,
 ) {
+  if (unit.failed && nextState !== UnitState.UNAVAILABLE) {
+    // Hard invariant: permanently failed units can never transition back to operational states
+    return;
+  }
   if (unit.state === nextState) return;
   const prev = unit.state;
   unit.state = nextState;
@@ -458,8 +766,10 @@ function transitionUnitState(
 export function initSimulationState(
   dataset: DatasetVersion,
   scenario: ScenarioConfig,
+  enableRuntimeEnvironment = false,
 ): SimulationStateInternal {
-  const rng = createSeededRng(scenario.randomSeed);
+  const rngController = createForkableRng(scenario.randomSeed);
+  const rng = () => rngController.next();
   const fireStates = new Uint8Array(TOTAL_CELLS);
   const ignitionTimeMin = new Float32Array(TOTAL_CELLS);
   ignitionTimeMin.fill(-1);
@@ -468,6 +778,9 @@ export function initSimulationState(
   const fuelMoisture = new Float32Array(TOTAL_CELLS);
   const suppressionEffect = new Float32Array(TOTAL_CELLS);
   const spreadAccum = new Float32Array(TOTAL_CELLS);
+  const crownState = new Uint8Array(TOTAL_CELLS);
+  const smolderHeat = new Float32Array(TOTAL_CELLS);
+  const retardantLevel = new Float32Array(TOTAL_CELLS);
 
   for (let i = 0; i < TOTAL_CELLS; i++) {
     remainingFuel[i] = dataset.burnableMask[i] === 1 ? dataset.fuelLoad[i] : 0;
@@ -484,6 +797,8 @@ export function initSimulationState(
       fireStates[idx] = FIRE_STATE_TO_CODE.BURNING;
       ignitionTimeMin[idx] = 0;
       intensities[idx] = Math.round(FUEL_MODELS[dataset.vegetation[idx]].heatContentKjPerKg * 0.032);
+      crownState[idx] = CROWN_STATE.SURFACE;
+      smolderHeat[idx] = 1.0;
     }
   }
 
@@ -523,6 +838,11 @@ export function initSimulationState(
     fuelMoisture,
     suppressionEffect,
     spreadAccum,
+    crownState,
+    smolderHeat,
+    retardantLevel,
+    spottingEvents: [],
+    totalSpotFires: 0,
     units,
     assignments: [],
     unitHistory: [],
@@ -532,16 +852,22 @@ export function initSimulationState(
     peakIntensityKwM: Math.max(...Array.from(intensities), 0),
     peakBurningCells: scenario.ignitionCells.length,
     containmentTimeMin: null,
+    rngSeed: scenario.randomSeed,
+    rngController,
     rng,
+    runtimeEnvironment: enableRuntimeEnvironment ? createRuntimeEnvironment(scenario) : undefined,
   };
 }
 
-function buildSnapshot(
+export function buildSnapshot(
   dataset: DatasetVersion,
   scenario: ScenarioConfig,
   internal: SimulationStateInternal,
 ): TickSnapshot {
-  const wind = getEffectiveWind(scenario, internal.simulatedMinutes);
+  const env = internal.runtimeEnvironment;
+  const wind = env
+    ? getEffectiveWindFromEnv(env, internal.simulatedMinutes)
+    : getEffectiveWind(scenario, internal.simulatedMinutes);
   let unburnedCells = 0;
   let ignitedCells = 0;
   let burningCells = 0;
@@ -550,11 +876,21 @@ function buildSnapshot(
   let activeFireFrontCells = 0;
   let peakIntensity = 0;
   let sumIntensity = 0;
+  let crownCells = 0;
+  let torchingCells = 0;
+  let maxFlameLengthM = 0;
+  let totalRadiativePowerMw = 0;
+  let sumFineMoisture = 0;
+  let burnableCount = 0;
 
   const fireStatesArr = new Array<number>(TOTAL_CELLS);
   const intensitiesArr = new Array<number>(TOTAL_CELLS);
   const fuelArr = new Array<number>(TOTAL_CELLS);
   const suppArr = new Array<number>(TOTAL_CELLS);
+  const crownArr = new Array<number>(TOTAL_CELLS);
+  const smolderArr = new Array<number>(TOTAL_CELLS);
+  const retardantArr = new Array<number>(TOTAL_CELLS);
+  const flameArr = new Array<number>(TOTAL_CELLS);
 
   for (let i = 0; i < TOTAL_CELLS; i++) {
     const st = internal.fireStates[i];
@@ -562,16 +898,34 @@ function buildSnapshot(
     intensitiesArr[i] = Math.round(internal.intensities[i]);
     fuelArr[i] = round2(internal.remainingFuel[i]);
     suppArr[i] = Math.round(internal.suppressionEffect[i] * 100);
+    crownArr[i] = internal.crownState[i];
+    smolderArr[i] = Math.round(internal.smolderHeat[i] * 100);
+    retardantArr[i] = Math.round(internal.retardantLevel[i] * 100);
+    const fl =
+      st === FIRE_STATE_TO_CODE.BURNING || st === FIRE_STATE_TO_CODE.IGNITED
+        ? computeFlameLengthFromIntensity(internal.intensities[i])
+        : 0;
+    flameArr[i] = Math.round(fl * 10) / 10;
+    if (fl > maxFlameLengthM) maxFlameLengthM = fl;
+
+    if (dataset.burnableMask[i] === 1) {
+      sumFineMoisture += internal.fuelMoisture[i];
+      burnableCount++;
+    }
     if (internal.suppressionEffect[i] > 0.08) suppressedCells++;
 
     if (st === FIRE_STATE_TO_CODE.UNBURNED) unburnedCells++;
     else if (st === FIRE_STATE_TO_CODE.IGNITED) {
       ignitedCells++;
       sumIntensity += internal.intensities[i];
+      totalRadiativePowerMw += (internal.intensities[i] * 100) / 1000;
       if (internal.intensities[i] > peakIntensity) peakIntensity = internal.intensities[i];
     } else if (st === FIRE_STATE_TO_CODE.BURNING) {
       burningCells++;
       sumIntensity += internal.intensities[i];
+      totalRadiativePowerMw += (internal.intensities[i] * 100) / 1000;
+      if (internal.crownState[i] === CROWN_STATE.ACTIVE_CROWN) crownCells++;
+      else if (internal.crownState[i] === CROWN_STATE.PASSIVE_TORCHING) torchingCells++;
       if (internal.intensities[i] > peakIntensity) peakIntensity = internal.intensities[i];
       const r = Math.floor(i / GRID_WIDTH);
       const c = i % GRID_WIDTH;
@@ -590,10 +944,12 @@ function buildSnapshot(
 
   const totalBurnedAreaCells = burnedCells + burningCells + ignitedCells;
   const activeUnits = internal.units.filter(
-    (u) => u.state === UnitState.ASSIGNED || u.state === UnitState.MOVING || u.state === UnitState.SUPPRESSING,
+    (u) =>
+      !u.failed &&
+      (u.state === UnitState.ASSIGNED || u.state === UnitState.MOVING || u.state === UnitState.SUPPRESSING),
   ).length;
   const availableUnits = internal.units.filter(
-    (u) => u.state === UnitState.IDLE && u.remainingCapacity > 0,
+    (u) => !u.failed && u.state === UnitState.IDLE && u.remainingCapacity > 0 && u.cooldownRemainingMin <= 0,
   ).length;
   const totalTravelM = round2(internal.units.reduce((acc, u) => acc + u.totalTravelM, 0));
   const assetExposureScore = computeAssetExposure(dataset, internal.fireStates);
@@ -607,10 +963,24 @@ function buildSnapshot(
     scenario,
     internal.suppressionEffect,
     internal.fuelMoisture,
+    env,
   );
 
+  const temperatureC = env?.temperatureC ?? scenario.weather.temperatureC;
+  const relativeHumidityPct = env?.relativeHumidityPct ?? scenario.weather.relativeHumidityPct;
+  const vpdKpa = round2(computeVpdKpa(temperatureC, relativeHumidityPct));
+  const lengthToBreadthRatio = computeEllipticalLengthToBreadth(
+    computeMidflameWindMps(wind.speedMps, 4, 30),
+  );
+  const plumeTopM = computePlumeTopHeightM({
+    totalRadiativePowerMw,
+    windSpeedMps: wind.speedMps,
+    temperatureC,
+    crownCellCount: crownCells + Math.round(torchingCells * 0.4),
+  });
+
   const stateHash = deterministicHash(
-    `${internal.tick}:${burnedCells}:${burningCells}:${ignitedCells}:${totalTravelM}:${round2(internal.totalResourceConsumed)}`,
+    `${internal.tick}:${burnedCells}:${burningCells}:${ignitedCells}:${crownCells}:${internal.totalSpotFires}:${totalTravelM}:${round2(internal.totalResourceConsumed)}`,
   );
 
   const summary: TickSnapshotSummary = {
@@ -634,6 +1004,16 @@ function buildSnapshot(
     windFromDeg: wind.fromDeg,
     assetExposureScore,
     stateHash,
+    crownCells,
+    torchingCells,
+    spotFireCount: internal.totalSpotFires,
+    maxFlameLengthM: round2(maxFlameLengthM),
+    totalFrpMw: round2(totalRadiativePowerMw),
+    vpdKpa,
+    lengthToBreadthRatio,
+    plumeTopM,
+    avgFineFuelMoisturePct:
+      burnableCount > 0 ? round2((sumFineMoisture / burnableCount) * 100) : 0,
   };
 
   return {
@@ -644,6 +1024,15 @@ function buildSnapshot(
     remainingFuel: fuelArr,
     suppressionEffect: suppArr,
     arrivalTimeMin,
+    crownState: crownArr,
+    smolderHeat: smolderArr,
+    retardantLevel: retardantArr,
+    flameLengthM: flameArr,
+    spottingEvents: internal.spottingEvents.map((e) => ({
+      ...e,
+      from: { ...e.from },
+      to: { ...e.to },
+    })),
     units: internal.units.map((u) => ({
       ...u,
       position: { ...u.position },
@@ -659,12 +1048,50 @@ export function stepSimulationTick(
   dataset: DatasetVersion,
   scenario: ScenarioConfig,
   internal: SimulationStateInternal,
+  physicsOptions?: PhysicsOptions,
 ): TickSnapshot {
+  const opts = { ...DEFAULT_PHYSICS_OPTIONS, ...physicsOptions };
   const dt = TICK_MINUTES;
-  const wind = getEffectiveWind(scenario, internal.simulatedMinutes);
+  const env = internal.runtimeEnvironment;
+  const wind = env
+    ? getEffectiveWindFromEnv(env, internal.simulatedMinutes)
+    : getEffectiveWind(scenario, internal.simulatedMinutes);
+  const temperatureC = env?.temperatureC ?? scenario.weather.temperatureC;
+  const relativeHumidityPct = env?.relativeHumidityPct ?? scenario.weather.relativeHumidityPct;
+  const precipitationMmPerHr = env?.precipitationMmPerHr ?? scenario.weather.precipitationMmPerHr;
 
-  // 1. Identify currently burning cells & accumulate directional spread progress
-  const nextIgnitions: number[] = [];
+  // 0. Dynamic fine-fuel equilibrium moisture & rain soaking update
+  if (opts.enableDynamicMoisture) {
+    for (let i = 0; i < TOTAL_CELLS; i++) {
+      if (dataset.burnableMask[i] !== 1) continue;
+      if (internal.fireStates[i] !== FIRE_STATE_TO_CODE.UNBURNED) continue;
+      const targetMoisture = computeDynamicCellMoisture({
+        baseMoisture: dataset.fuelMoisture[i],
+        moistureMultiplier: scenario.fuelMoistureMultiplier,
+        temperatureC,
+        relativeHumidityPct,
+        precipitationMmPerHr,
+        aspectDeg: dataset.aspectDeg[i],
+        canopyCoverPct: dataset.canopyCoverPct?.[i] ?? 35,
+        simulatedMinutes: internal.simulatedMinutes,
+      });
+      // Gradual 1-hour timelag response (10 min / 60 min ≈ 0.22 blend rate)
+      const alpha = precipitationMmPerHr > 0 ? 0.38 : 0.16;
+      internal.fuelMoisture[i] = clamp(
+        internal.fuelMoisture[i] * (1 - alpha) + targetMoisture * alpha,
+        0.03,
+        0.98,
+      );
+    }
+  }
+
+  // 1. Identify currently burning cells & accumulate Huygens elliptical spread progress
+  //    (max incoming vector + 0.22 secondary flank flux prevents square-diamond artifacts).
+  const maxProgress = new Float32Array(TOTAL_CELLS);
+  const sumProgress = new Float32Array(TOTAL_CELLS);
+  const touchedTargets: number[] = [];
+  const touchedMark = new Uint8Array(TOTAL_CELLS);
+
   for (let r = 0; r < GRID_HEIGHT; r++) {
     for (let c = 0; c < GRID_WIDTH; c++) {
       const idx = cellIndex(r, c);
@@ -688,28 +1115,70 @@ export function stepSimulationTick(
           windSpeedMps: wind.speedMps,
           windToDeg: wind.toDeg,
           moistureMultiplier: scenario.fuelMoistureMultiplier,
-          temperatureC: scenario.weather.temperatureC,
-          relativeHumidityPct: scenario.weather.relativeHumidityPct,
-          precipitationMmPerHr: scenario.weather.precipitationMmPerHr,
+          temperatureC,
+          relativeHumidityPct,
+          precipitationMmPerHr,
           suppressionAtSource: internal.suppressionEffect[idx],
           suppressionAtTarget: internal.suppressionEffect[nIdx],
           fuelMoistureAtTarget: internal.fuelMoisture[nIdx],
+          sourceCrownState: opts.enableCrownFire ? internal.crownState[idx] : CROWN_STATE.SURFACE,
+          simulatedMinutes: internal.simulatedMinutes,
+          enableDynamicMoisture: opts.enableDynamicMoisture,
         });
 
         // Deterministic micro-perturbation (small, reproducible via seeded PRNG)
         const noise = 0.94 + internal.rng() * 0.12;
         const progressDelta = (ros * noise * dt) / n.distM;
-        internal.spreadAccum[nIdx] += progressDelta;
-
-        if (internal.spreadAccum[nIdx] >= 1.0) {
-          nextIgnitions.push(nIdx);
+        if (progressDelta <= 0) continue;
+        if (touchedMark[nIdx] === 0) {
+          touchedMark[nIdx] = 1;
+          touchedTargets.push(nIdx);
         }
+        sumProgress[nIdx] += progressDelta;
+        if (progressDelta > maxProgress[nIdx]) maxProgress[nIdx] = progressDelta;
       }
     }
   }
 
-  // 2. Apply valid state transitions: UNBURNED -> IGNITED
+  const nextIgnitions: number[] = [];
+  for (const nIdx of touchedTargets) {
+    const secondary = Math.max(0, sumProgress[nIdx] - maxProgress[nIdx]);
+    internal.spreadAccum[nIdx] += maxProgress[nIdx] + secondary * 0.22;
+    if (internal.spreadAccum[nIdx] >= 1.0) {
+      nextIgnitions.push(nIdx);
+    }
+  }
+
+  // 1b. Deterministic windborne ember spotting (Albini 1979 / Schroeder 1969)
   const nextTickMinutes = internal.simulatedMinutes + dt;
+  const newSpots = opts.enableSpotting
+    ? sampleSpottingEvents({
+        dataset,
+        fireStates: internal.fireStates,
+        intensities: internal.intensities,
+        crownState: internal.crownState,
+        fuelMoisture: internal.fuelMoisture,
+        windSpeedMps: wind.speedMps,
+        windToDeg: wind.toDeg,
+        temperatureC,
+        tick: internal.tick + 1,
+        simulatedMinutes: nextTickMinutes,
+        burningCode: FIRE_STATE_TO_CODE.BURNING,
+        unburnedCode: FIRE_STATE_TO_CODE.UNBURNED,
+        rng: internal.rng,
+      })
+    : [];
+  for (const sp of newSpots) {
+    const spIdx = cellIndex(sp.to.row, sp.to.col);
+    nextIgnitions.push(spIdx);
+    internal.spottingEvents.push(sp);
+    internal.totalSpotFires += 1;
+  }
+  if (internal.spottingEvents.length > 48) {
+    internal.spottingEvents.splice(0, internal.spottingEvents.length - 48);
+  }
+
+  // 2. Apply valid state transitions: UNBURNED -> IGNITED
   for (const idx of nextIgnitions) {
     if (dataset.burnableMask[idx] !== 1) continue;
     const prev = CODE_TO_FIRE_STATE[internal.fireStates[idx]];
@@ -719,10 +1188,12 @@ export function stepSimulationTick(
       internal.intensities[idx] = Math.round(
         FUEL_MODELS[dataset.vegetation[idx]].heatContentKjPerKg * 0.018 * (1 - internal.suppressionEffect[idx] * 0.6),
       );
+      internal.crownState[idx] = CROWN_STATE.SURFACE;
+      internal.smolderHeat[idx] = 0.82;
     }
   }
 
-  // 3. Advance IGNITED -> BURNING, consume fuel, update intensity, transition depleted -> BURNED
+  // 3. Advance IGNITED -> BURNING, update Van Wagner crown regime, consume fuel, cool residual heat
   for (let i = 0; i < TOTAL_CELLS; i++) {
     const st = internal.fireStates[i];
     if (st === FIRE_STATE_TO_CODE.IGNITED && internal.ignitionTimeMin[i] < nextTickMinutes) {
@@ -733,19 +1204,38 @@ export function stepSimulationTick(
       const veg = dataset.vegetation[i];
       const fuel = FUEL_MODELS[veg];
       const burnRate = (0.14 + fuel.baseRosMPerMin * 0.025) * (1 + wind.speedMps * 0.028);
+      const rainDamp = precipitationMmPerHr > 0 ? clamp(1 - precipitationMmPerHr * 0.045, 0.25, 1.0) : 1.0;
       const consumed = Math.min(internal.remainingFuel[i], burnRate * (1 - internal.suppressionEffect[i] * 0.35));
       internal.remainingFuel[i] = Math.max(0, internal.remainingFuel[i] - consumed);
       internal.totalFuelConsumedKgM2 += consumed;
 
       const fuelRatio = fuel.fuelLoadKgPerM2 > 0 ? internal.remainingFuel[i] / fuel.fuelLoadKgPerM2 : 0;
       const effWindFactor = 0.72 + Math.pow(wind.speedMps / 6.5, 1.35) * 1.15;
-      const rhDryFactor = clamp(1.38 - scenario.weather.relativeHumidityPct * 0.011, 0.55, 1.32);
+      const rhDryFactor = clamp(1.38 - relativeHumidityPct * 0.011, 0.55, 1.32);
       const slopeBoost = 1 + clamp(dataset.slopeDeg[i] / 42, 0, 0.65);
-      const baseInt = ((fuel.heatContentKjPerKg * consumed) / (dt * 1.45)) * effWindFactor * rhDryFactor * slopeBoost;
-      internal.intensities[i] = Math.max(
-        0,
-        clamp(baseInt * (1 - internal.suppressionEffect[i] * 0.72) * (0.45 + 0.55 * fuelRatio), 0, 6200),
-      );
+      const baseInt =
+        ((fuel.heatContentKjPerKg * consumed) / (dt * 1.45)) *
+        effWindFactor *
+        rhDryFactor *
+        slopeBoost *
+        rainDamp;
+      const surfaceInt = clamp(baseInt * (1 - internal.suppressionEffect[i] * 0.72) * (0.45 + 0.55 * fuelRatio), 0, 6200);
+
+      const estRos = fuel.baseRosMPerMin * (1 + wind.speedMps * 0.16) * rainDamp * (1 - internal.suppressionEffect[i] * 0.65);
+      const cState = opts.enableCrownFire
+        ? classifyCrownFireRegime({
+            veg,
+            surfaceIntensityKwM: surfaceInt,
+            effectiveRosMPerMin: estRos,
+            canopyCoverPct: dataset.canopyCoverPct?.[i] ?? 35,
+          })
+        : CROWN_STATE.SURFACE;
+      internal.crownState[i] = cState;
+      const crownIntBoost =
+        cState === CROWN_STATE.ACTIVE_CROWN ? 1.32 : cState === CROWN_STATE.PASSIVE_TORCHING ? 1.14 : 1.0;
+
+      internal.intensities[i] = Math.max(0, clamp(surfaceInt * crownIntBoost, 0, 6800));
+      internal.smolderHeat[i] = 1.0;
       if (internal.intensities[i] > internal.peakIntensityKwM) {
         internal.peakIntensityKwM = internal.intensities[i];
       }
@@ -754,7 +1244,19 @@ export function stepSimulationTick(
       if (internal.remainingFuel[i] <= 0.02 || internal.suppressionEffect[i] >= 0.92) {
         internal.fireStates[i] = FIRE_STATE_TO_CODE.BURNED;
         internal.intensities[i] = 0;
+        internal.crownState[i] = CROWN_STATE.NONE;
+        internal.smolderHeat[i] = internal.suppressionEffect[i] >= 0.92 ? 0.25 : 0.92;
       }
+    } else if (st === FIRE_STATE_TO_CODE.BURNED && internal.smolderHeat[i] > 0.01) {
+      // Exponential glowing charcoal cooling (rain cools faster)
+      const coolRate = precipitationMmPerHr > 0 ? 0.6 : 0.84;
+      internal.smolderHeat[i] = internal.smolderHeat[i] * coolRate;
+      if (internal.smolderHeat[i] < 0.02) internal.smolderHeat[i] = 0;
+    }
+
+    // Subtle aerial retardant weathering only affects visual layer (suppressionEffect stays invariant-safe)
+    if (internal.retardantLevel[i] > 0.01 && precipitationMmPerHr > 0) {
+      internal.retardantLevel[i] = Math.max(0, internal.retardantLevel[i] - precipitationMmPerHr * 0.02);
     }
   }
 
@@ -790,8 +1292,9 @@ function coordinateTacticalUnits(
   internal: SimulationStateInternal,
   dt: number,
 ) {
-  // Update cooldown timers first
+  // Update cooldown timers first (permanently failed units NEVER recover)
   for (const unit of internal.units) {
+    if (unit.failed || unit.state === UnitState.UNAVAILABLE) continue;
     if (unit.state === UnitState.COOLDOWN) {
       unit.cooldownRemainingMin = Math.max(0, unit.cooldownRemainingMin - dt);
       if (unit.cooldownRemainingMin <= 0) {
@@ -804,8 +1307,10 @@ function coordinateTacticalUnits(
     }
   }
 
-  // Determine available units and enforce reserve policy
-  const idleUnits = internal.units.filter((u) => u.state === UnitState.IDLE && u.remainingCapacity > 0.5);
+  // Determine available units and enforce reserve policy (strictly exclude failed/unavailable/cooldown)
+  const idleUnits = internal.units.filter(
+    (u) => !u.failed && u.state === UnitState.IDLE && u.remainingCapacity > 0.5 && u.cooldownRemainingMin <= 0,
+  );
   const burningNow = collectFireFrontCells(dataset, internal.fireStates, internal.intensities);
   const avoidBurningSet = new Set<number>();
   for (let i = 0; i < TOTAL_CELLS; i++) {
@@ -944,8 +1449,9 @@ function coordinateTacticalUnits(
     }
   }
 
-  // Simulate movement and suppression for each unit
+  // Simulate movement and suppression for each unit (hard guard: failed/unavailable units never act)
   for (const unit of internal.units) {
+    if (unit.failed || unit.state === UnitState.UNAVAILABLE) continue;
     if (unit.state === UnitState.ASSIGNED) {
       transitionUnitState(internal, unit, UnitState.MOVING, "En route to assigned target");
     }
@@ -1015,11 +1521,18 @@ function coordinateTacticalUnits(
             const eff = unit.suppressionRate * (1 - dist / (radius + 1.4));
             const prev = internal.suppressionEffect[idx];
             internal.suppressionEffect[idx] = clamp(prev + eff, 0, 0.96);
+            if (unit.movementProfile === "AERIAL") {
+              internal.retardantLevel[idx] = clamp(internal.retardantLevel[idx] + eff * 1.15, 0, 1.0);
+            } else {
+              internal.retardantLevel[idx] = clamp(internal.retardantLevel[idx] + eff * 0.3, 0, 0.65);
+            }
             if (st === FIRE_STATE_TO_CODE.BURNING || st === FIRE_STATE_TO_CODE.IGNITED) {
               internal.intensities[idx] *= 1 - eff * 0.65;
               if (internal.suppressionEffect[idx] >= 0.88) {
                 internal.fireStates[idx] = FIRE_STATE_TO_CODE.BURNED;
                 internal.intensities[idx] = 0;
+                internal.crownState[idx] = CROWN_STATE.NONE;
+                internal.smolderHeat[idx] = 0.25;
               }
             }
             if (internal.suppressionEffect[idx] > prev + 0.01) {

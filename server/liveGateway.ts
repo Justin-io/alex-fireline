@@ -22,6 +22,7 @@ import { buildFullSystemContext, formatSystemContextForLlm } from "./systemConte
 import { getMlStatus, predictNextDaySpreadMl } from "./mlEngine";
 import { getAntigravityCliStatus } from "./antigravityCleaner";
 import { resolveNavigationTarget, SYSTEM_VIEWS } from "../src/core/systemGuide";
+import { AlexControlActionSchema, type AlexControlAction } from "../src/core/alexControl";
 import { createScenarioConfig, DEFAULT_OBJECTIVE_WEIGHTS, SCENARIO_PRESETS } from "../src/core/presets";
 import { cellIndex } from "../src/core/rng";
 import { FUEL_MODELS, GRID_HEIGHT, GRID_WIDTH, type DispatchStrategyId } from "../src/core/contracts";
@@ -236,6 +237,63 @@ export const LIVE_TOOL_DECLARATIONS: FunctionDeclaration[] = [
     },
   },
   {
+    name: "get_wind_shift_mission_status",
+    description:
+      "Read live Mission 01 (The Wind Shift / 12th-Hour Challenge) state: clock, disruption status, runtime wind vs immutable base, permanently failed unit, active fronts, latest replanning latency, invariant audit, and checkpoint-forked comparison delta. Read-only explanation only; never invents fire states or reassigns units.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        mission_id: { type: Type.STRING, description: "Optional Wind Shift missionId; defaults to latest active mission." },
+      },
+    },
+  },
+  {
+    name: "control_live_simulation",
+    description:
+      "Directly control the FIRELINE interactive Live Lab, Navier-Stokes liquid fluid physics solver (vorticity, buoyancy, viscosity, smoke density, reset), weather/wind (speed, bearing, 180 flip, Foehn gale, monsoon rain), tactical click brushes (ignite, retardant, water, fireline, inspect), physics toggles (crown fire, ember spotting, EMC), 3D render style/time-of-day/camera/orbit, base raster layer, overlays, or Mission 01 Wind Shift actions. Use whenever the operator asks to control, tweak, ignite, drop retardant/water, adjust smoke/liquid turbulence, change weather, or move the camera.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action_type: {
+          type: Type.STRING,
+          description:
+            "One of: enter_live_lab, exit_live_lab, set_view_mode, live_playback, set_weather, set_physics_toggles, set_fluid_params, apply_brush, set_render_style, set_base_layer, set_overlay, mission_control.",
+        },
+        view_mode: { type: Type.STRING, description: "real, 2d, or 3d." },
+        playback_action: { type: Type.STRING, description: "play, pause, step, or reset." },
+        steps: { type: Type.INTEGER, description: "Ticks to step (1..20)." },
+        weather_preset: { type: Type.STRING, description: "flip180, foehn, monsoon, or calm." },
+        wind_speed_mps: { type: Type.NUMBER, description: "Wind speed 0.5..35 m/s." },
+        wind_from_deg: { type: Type.NUMBER, description: "Wind direction FROM 0..360 deg." },
+        temperature_c: { type: Type.NUMBER, description: "Ambient temperature -5..52 C." },
+        relative_humidity_pct: { type: Type.NUMBER, description: "Relative humidity 5..100%." },
+        precipitation_mm_hr: { type: Type.NUMBER, description: "Precipitation 0..50 mm/hr." },
+        enable_crown_fire: { type: Type.BOOLEAN },
+        enable_spotting: { type: Type.BOOLEAN },
+        enable_dynamic_moisture: { type: Type.BOOLEAN },
+        enable_fluid: { type: Type.BOOLEAN },
+        show_fluid_sheets: { type: Type.BOOLEAN },
+        reset_fluid: { type: Type.BOOLEAN },
+        vorticity: { type: Type.NUMBER, description: "Navier-Stokes vorticity confinement 0..45." },
+        buoyancy: { type: Type.NUMBER, description: "Thermal buoyancy multiplier 0.2..3.5." },
+        viscosity: { type: Type.NUMBER, description: "Fluid viscosity 0..0.004." },
+        smoke_density: { type: Type.NUMBER, description: "Smoke plume density 0.2..2.5." },
+        brush_mode: { type: Type.STRING, description: "inspect, ignite, retardant, water, or fireline." },
+        row: { type: Type.INTEGER, description: "Optional target grid row 0..63." },
+        col: { type: Type.INTEGER, description: "Optional target grid col 0..63." },
+        render_style: { type: Type.STRING, description: "realistic, voxel, or retro." },
+        time_of_day: { type: Type.STRING, description: "day, golden, or night." },
+        camera: { type: Type.STRING, description: "iso, top, low, fire, or secondary." },
+        auto_orbit: { type: Type.BOOLEAN },
+        base_layer: { type: Type.STRING, description: "vegetation, elevation, slope, moisture, risk, arrival, or dnbr." },
+        overlay_key: { type: Type.STRING, description: "fireState, suppression, roads, water, assets, units, routes, wind, or gridLines." },
+        overlay_enabled: { type: Type.BOOLEAN },
+        mission_action: { type: Type.STRING, description: "open, step, disrupt, replan, compare, or close." },
+      },
+      required: ["action_type"],
+    },
+  },
+  {
     name: "end_live_session",
     description:
       "Gracefully terminate the current live voice/text session when the operator asks to end, close, disconnect, hang up, or says goodbye. Give a brief calm farewell and call this tool — active FIRELINE simulations are never paused or cancelled.",
@@ -317,7 +375,8 @@ function buildSystemInstruction(screen: LiveScreenState): string {
     "4. Conversation state is strictly separate from simulation state. If the operator interrupts you, stop speaking smoothly and never claim a simulation was paused or cancelled.",
     "5. Always be transparent that FIRELINE spread forecasts, derived thermal proxies, and ICS callout briefs are deterministic decision-support outputs computed from real ingested datasets, not live emergency dispatch. Honestly report unset external credentials (e.g. EARTH_ENGINE_ACCESS_TOKEN).",
     "6. Keep spoken answers crisp, direct, and tactical (2-4 short sentences unless asked for detail). Never read raw JSON or API keys aloud.",
-    "7. When the operator asks to end the session, hang up, disconnect, stop talking for good, or says goodbye, deliver a brief calm one-sentence sign-off (noting that any active FIRELINE simulation continues unaffected) and call the `end_live_session` tool.",
+    "7. You have FULL real-time control of the Live Lab, Navier-Stokes liquid fluid fire/smoke solver, weather/wind, spot ignitions, retardant/water drops, firelines, 3D camera/styles/time-of-day, layers, and Wind Shift Mission via `control_live_simulation`. Never claim an unsupported action — call the tool directly and confirm the executed settings concisely.",
+    "8. When the operator asks to end the session, hang up, disconnect, stop talking for good, or says goodbye, deliver a brief calm one-sentence sign-off (noting that any active FIRELINE simulation continues unaffected) and call the `end_live_session` tool.",
     "LIVE FULL-SYSTEM CONTEXT:",
     formatSystemContextForLlm(fullCtx),
   ].join("\n");
@@ -332,6 +391,7 @@ interface ToolEnvelope {
   suggestedSection?: string;
   sectionTitle?: string;
   headingMatch?: string;
+  controlActions?: AlexControlAction[];
   data: Record<string, unknown>;
   evidence_refs: string[];
 }
@@ -714,6 +774,74 @@ function executeLiveTool(
         };
       }
 
+      case "control_live_simulation": {
+        const at = String(args.action_type ?? "");
+        const candidate: Record<string, unknown> = { type: at };
+        if (at === "enter_live_lab" || at === "set_view_mode") {
+          if (args.view_mode !== undefined) candidate.viewMode = args.view_mode;
+        } else if (at === "live_playback") {
+          candidate.action = args.playback_action ?? "play";
+          if (args.steps !== undefined) candidate.steps = Number(args.steps);
+        } else if (at === "set_weather") {
+          if (args.weather_preset !== undefined) candidate.preset = args.weather_preset;
+          if (args.wind_speed_mps !== undefined) candidate.windSpeedMps = Number(args.wind_speed_mps);
+          if (args.wind_from_deg !== undefined) candidate.windFromDeg = Number(args.wind_from_deg);
+          if (args.temperature_c !== undefined) candidate.temperatureC = Number(args.temperature_c);
+          if (args.relative_humidity_pct !== undefined) candidate.relativeHumidityPct = Number(args.relative_humidity_pct);
+          if (args.precipitation_mm_hr !== undefined) candidate.precipitationMmPerHr = Number(args.precipitation_mm_hr);
+        } else if (at === "set_physics_toggles") {
+          if (typeof args.enable_crown_fire === "boolean") candidate.enableCrownFire = args.enable_crown_fire;
+          if (typeof args.enable_spotting === "boolean") candidate.enableSpotting = args.enable_spotting;
+          if (typeof args.enable_dynamic_moisture === "boolean") candidate.enableDynamicMoisture = args.enable_dynamic_moisture;
+          if (typeof args.enable_fluid === "boolean") candidate.enableFluid = args.enable_fluid;
+        } else if (at === "set_fluid_params") {
+          if (typeof args.enable_fluid === "boolean") candidate.enableFluid = args.enable_fluid;
+          if (typeof args.show_fluid_sheets === "boolean") candidate.showFluidSheets = args.show_fluid_sheets;
+          if (typeof args.reset_fluid === "boolean") candidate.resetFluid = args.reset_fluid;
+          if (args.vorticity !== undefined) candidate.vorticity = Number(args.vorticity);
+          if (args.buoyancy !== undefined) candidate.buoyancy = Number(args.buoyancy);
+          if (args.viscosity !== undefined) candidate.viscosity = Number(args.viscosity);
+          if (args.smoke_density !== undefined) candidate.smokeDensityScale = Number(args.smoke_density);
+        } else if (at === "apply_brush") {
+          candidate.mode = args.brush_mode ?? "ignite";
+          if (args.row !== undefined) candidate.row = Number(args.row);
+          if (args.col !== undefined) candidate.col = Number(args.col);
+        } else if (at === "set_render_style") {
+          if (args.render_style !== undefined) candidate.style = args.render_style;
+          if (args.time_of_day !== undefined) candidate.timeOfDay = args.time_of_day;
+          if (args.camera !== undefined) candidate.camera = args.camera;
+          if (typeof args.auto_orbit === "boolean") candidate.autoOrbit = args.auto_orbit;
+        } else if (at === "set_base_layer") {
+          candidate.baseLayer = args.base_layer ?? "vegetation";
+        } else if (at === "set_overlay") {
+          candidate.overlay = args.overlay_key ?? "fireState";
+          candidate.enabled = Boolean(args.overlay_enabled ?? true);
+        } else if (at === "mission_control") {
+          candidate.action = args.mission_action ?? "open";
+          if (args.steps !== undefined) candidate.steps = Number(args.steps);
+        }
+
+        const parsed = AlexControlActionSchema.safeParse(candidate);
+        if (!parsed.success) {
+          return {
+            status: "invalid_argument",
+            retryable: false,
+            message: `Invalid control directive: ${parsed.error.issues[0]?.message ?? "schema mismatch"}`,
+            data: {},
+            evidence_refs: [],
+          };
+        }
+        return {
+          status: "ok",
+          retryable: false,
+          message: `Executed control directive: ${parsed.data.type}.`,
+          suggestedView: parsed.data.type === "mission_control" ? undefined : "map",
+          controlActions: [parsed.data],
+          data: { action: parsed.data },
+          evidence_refs: [`CTRL:${parsed.data.type}`],
+        };
+      }
+
       case "end_live_session": {
         const reason =
           typeof args.reason === "string" && args.reason.trim()
@@ -942,6 +1070,54 @@ function executeLiveTool(
             ml.ndwsSpreadModel?.modelVersion ?? "ML:NONE",
             `CLEANER:${cleaner.effectiveMode}`,
           ],
+        };
+      }
+
+      case "get_wind_shift_mission_status": {
+        const list = store.listWindShiftMissions();
+        const target = args.mission_id
+          ? list.find((m) => m.missionId === args.mission_id)
+          : list[0];
+        if (!target) {
+          return {
+            status: "no_results",
+            retryable: false,
+            message: "No active Mission 01 (Wind Shift) session exists yet. Open Mission 01: Wind Shift in the sidebar to start one.",
+            data: { missionsCount: list.length },
+            evidence_refs: [],
+          };
+        }
+        const latestReplan = target.replanHistory[target.replanHistory.length - 1] ?? null;
+        return {
+          status: "ok",
+          retryable: false,
+          message: `Mission ${target.missionId} (${target.phase}) is at T+${target.currentSimulatedMinutes}m (tick ${target.currentTick}/${target.totalTicks}). Runtime wind ${target.runtimeEnvironment.windSpeedMps} m/s from ${target.runtimeEnvironment.windFromDeg}°${target.runtimeEnvironment.previousWindFromDeg !== null ? ` (was ${target.runtimeEnvironment.previousWindSpeedMps} m/s from ${target.runtimeEnvironment.previousWindFromDeg}°)` : ""}. Active fronts: ${target.activeFronts.length}. Failed unit: ${target.failedUnitId ?? "none"}. Latest replan: ${latestReplan ? `${latestReplan.strategySelected} in ${latestReplan.replanningTimeMs} ms` : "pending"}. Invariants: ${target.invariants.passed ? "PASS (0 violations)" : "VIOLATION"}.`,
+          suggestedView: "comparisons",
+          data: {
+            missionId: target.missionId,
+            runId: target.runId,
+            phase: target.phase,
+            currentTick: target.currentTick,
+            totalTicks: target.totalTicks,
+            simulatedMinutes: target.currentSimulatedMinutes,
+            disruptionApplied: target.disruptionApplied,
+            runtimeEnvironment: target.runtimeEnvironment,
+            immutableScenarioWeather: target.immutableScenarioWeather,
+            failedUnitId: target.failedUnitId,
+            appliedSecondaryIgnition: target.appliedSecondaryIgnition,
+            activeFronts: target.activeFronts,
+            latestReplan,
+            invariants: target.invariants,
+            comparisonSummary: target.comparison
+              ? {
+                  comparisonId: target.comparison.comparisonId,
+                  deltaBurnedHaSaved: target.comparison.deltaBurnedHaSaved,
+                  deltaBurnedPct: target.comparison.deltaBurnedPct,
+                  fairnessVerified: target.comparison.fairnessVerified,
+                }
+              : null,
+          },
+          evidence_refs: [target.missionId, target.runId],
         };
       }
 
@@ -1210,6 +1386,7 @@ export function attachGeminiLiveGateway(httpServer: http.Server): WebSocketServe
                   suggestedSection: env.suggestedSection,
                   sectionTitle: env.sectionTitle,
                   headingMatch: env.headingMatch,
+                  controlActions: env.controlActions,
                   runId: env.run_id,
                   evidenceRefs: env.evidence_refs,
                 });

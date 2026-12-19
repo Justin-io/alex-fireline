@@ -19,6 +19,10 @@ import { buildAnalystExamplesFromRuns } from "./src/core/adaption";
 import { cellIndex } from "./src/core/rng";
 import { FUEL_MODELS, GRID_HEIGHT, GRID_WIDTH } from "./src/core/contracts";
 import { analyzeFireIntelligenceAndDispatch } from "./src/core/dispatch";
+import {
+  DEFAULT_WIND_SHIFT_CONFIG,
+  WIND_SHIFT_DEFAULT_DURATION_MIN,
+} from "./src/core/windShiftMission";
 import { buildEarthIntelBundle, getEarthConnectorStatuses } from "./server/earthIntel";
 import {
   ensureNasaPowerDatasetInStore,
@@ -139,6 +143,227 @@ app.get("/v1/system/telemetry", (_req, res) => {
 
 app.get("/v1/missions", (_req, res) => {
   res.json({ items: Array.from(store.missions.values()).reverse() });
+});
+
+// ---- Mission 01: The Wind Shift (Stateful Mid-Run Disruption & Adaptive Replanning) ----
+app.get("/v1/missions/wind-shift", (_req, res) => {
+  res.json({ items: store.listWindShiftMissions() });
+});
+
+app.post("/v1/missions/wind-shift/start", (req, res) => {
+  const schema = z.object({
+    title: z.string().min(2).max(120).optional(),
+    datasetVersionId: z.string().min(1).optional(),
+    name: z.string().min(2).max(120).optional(),
+    ignitionRow: z.number().int().min(0).max(63).optional(),
+    ignitionCol: z.number().int().min(0).max(63).optional(),
+    ignitionCells: z
+      .array(z.object({ row: z.number().int().min(0).max(63), col: z.number().int().min(0).max(63) }))
+      .min(1)
+      .max(20)
+      .optional(),
+    durationMinutes: z.number().int().min(60).max(1440).optional(),
+    eventAtMinute: z.number().int().min(10).max(1400).optional(),
+    windSpeedMps: z.number().min(0.5).max(40).optional(),
+    windFromDeg: z.number().min(0).max(360).optional(),
+    windDirectionDeltaDeg: z.number().min(-360).max(360).optional(),
+    windSpeedMultiplier: z.number().min(0.5).max(4.0).optional(),
+    temperatureC: z.number().min(-10).max(55).optional(),
+    relativeHumidityPct: z.number().min(5).max(100).optional(),
+    fuelMoistureMultiplier: z.number().min(0.3).max(2.0).optional(),
+    strategyId: z
+      .enum(["NO_INTERVENTION", "GREEDY_NEAREST", "PRIORITY_WEIGHTED_L2", "OPTIMISED_L3"])
+      .optional(),
+    reserveUnitCount: z.number().int().min(0).max(4).optional(),
+    randomSeed: z.number().int().min(1).max(2_147_483_647).optional(),
+    failedUnitId: z.string().min(1).max(40).optional(),
+    secondaryIgnitionRow: z.number().int().min(0).max(63).optional(),
+    secondaryIgnitionCol: z.number().int().min(0).max(63).optional(),
+    autoAdvanceToTick: z.number().int().min(0).max(144).optional(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid Wind Shift start parameters", issues: parsed.error.issues });
+    return;
+  }
+
+  const dsId = parsed.data.datasetVersionId ?? store.getPrimaryDataset()?.datasetVersionId;
+  const ds = dsId ? store.datasets.get(dsId) : undefined;
+  if (!ds) {
+    res.status(404).json({ error: "Dataset version not found" });
+    return;
+  }
+
+  const durationMinutes = parsed.data.durationMinutes ?? WIND_SHIFT_DEFAULT_DURATION_MIN;
+  const scenario = snapScenarioToDataset(
+    ds,
+    createScenarioConfig({
+      scenarioId: `SCN-WMS-${Date.now().toString(36).toUpperCase()}`,
+      name: parsed.data.name ?? "Mission 01 — 12th-Hour Wind Shift",
+      datasetVersionId: ds.datasetVersionId,
+      ignitionCells:
+        parsed.data.ignitionCells && parsed.data.ignitionCells.length > 0
+          ? parsed.data.ignitionCells
+          : [
+              { row: parsed.data.ignitionRow ?? 34, col: parsed.data.ignitionCol ?? 36 },
+              { row: Math.min(63, (parsed.data.ignitionRow ?? 34) + 1), col: parsed.data.ignitionCol ?? 36 },
+            ],
+      durationMinutes,
+      weather: {
+        windSpeedMps: parsed.data.windSpeedMps ?? 7.5,
+        windFromDeg: parsed.data.windFromDeg ?? 225,
+        temperatureC: parsed.data.temperatureC ?? 33,
+        relativeHumidityPct: parsed.data.relativeHumidityPct ?? 24,
+        precipitationMmPerHr: 0,
+        windShiftPerHourDeg: 0,
+      },
+      fuelMoistureMultiplier: parsed.data.fuelMoistureMultiplier ?? 0.85,
+      strategyId: parsed.data.strategyId ?? "PRIORITY_WEIGHTED_L2",
+      reserveUnitCount: parsed.data.reserveUnitCount ?? 1,
+      randomSeed: parsed.data.randomSeed ?? 41027,
+      objectiveWeights: { ...DEFAULT_OBJECTIVE_WEIGHTS },
+    }),
+  );
+
+  try {
+    let state = store.startWindShiftMission(
+      scenario,
+      {
+        eventAtMinute: Math.min(durationMinutes - 10, parsed.data.eventAtMinute ?? DEFAULT_WIND_SHIFT_CONFIG.eventAtMinute),
+        wind: {
+          directionDeltaDeg: parsed.data.windDirectionDeltaDeg ?? DEFAULT_WIND_SHIFT_CONFIG.wind.directionDeltaDeg,
+          speedMultiplier: parsed.data.windSpeedMultiplier ?? DEFAULT_WIND_SHIFT_CONFIG.wind.speedMultiplier,
+        },
+        failedUnitId: parsed.data.failedUnitId ?? DEFAULT_WIND_SHIFT_CONFIG.failedUnitId,
+        secondaryIgnition: {
+          row: parsed.data.secondaryIgnitionRow ?? DEFAULT_WIND_SHIFT_CONFIG.secondaryIgnition.row,
+          col: parsed.data.secondaryIgnitionCol ?? DEFAULT_WIND_SHIFT_CONFIG.secondaryIgnition.col,
+        },
+      },
+      parsed.data.title,
+    );
+    if (parsed.data.autoAdvanceToTick && parsed.data.autoAdvanceToTick > 0) {
+      state = store.advanceWindShiftMission(state.missionId, parsed.data.autoAdvanceToTick);
+    }
+    res.status(201).json(state);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Failed to start Wind Shift mission" });
+  }
+});
+
+app.get("/v1/missions/:missionId/state", (req, res) => {
+  try {
+    res.json(store.getWindShiftMissionState(req.params.missionId));
+  } catch (err) {
+    res.status(404).json({ error: err instanceof Error ? err.message : "Mission not found" });
+  }
+});
+
+app.post("/v1/missions/:missionId/advance", (req, res) => {
+  const schema = z.object({ targetTick: z.number().int().min(1).max(144) });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid targetTick", issues: parsed.error.issues });
+    return;
+  }
+  try {
+    res.json(store.advanceWindShiftMission(req.params.missionId, parsed.data.targetTick));
+  } catch (err) {
+    res.status(404).json({ error: err instanceof Error ? err.message : "Advance failed" });
+  }
+});
+
+app.post("/v1/missions/:missionId/disrupt", (req, res) => {
+  const schema = z.object({
+    directionDeltaDeg: z.number().min(-360).max(360).optional(),
+    speedMultiplier: z.number().min(0.5).max(4.0).optional(),
+    failedUnitId: z.string().min(1).max(40).optional(),
+    secondaryIgnitionRow: z.number().int().min(0).max(63).optional(),
+    secondaryIgnitionCol: z.number().int().min(0).max(63).optional(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid disruption payload", issues: parsed.error.issues });
+    return;
+  }
+  try {
+    const override =
+      parsed.data.directionDeltaDeg !== undefined ||
+      parsed.data.speedMultiplier !== undefined ||
+      parsed.data.failedUnitId !== undefined ||
+      (parsed.data.secondaryIgnitionRow !== undefined && parsed.data.secondaryIgnitionCol !== undefined)
+        ? {
+            ...(parsed.data.directionDeltaDeg !== undefined || parsed.data.speedMultiplier !== undefined
+              ? {
+                  wind: {
+                    directionDeltaDeg:
+                      parsed.data.directionDeltaDeg ?? DEFAULT_WIND_SHIFT_CONFIG.wind.directionDeltaDeg,
+                    speedMultiplier: parsed.data.speedMultiplier ?? DEFAULT_WIND_SHIFT_CONFIG.wind.speedMultiplier,
+                  },
+                }
+              : {}),
+            ...(parsed.data.failedUnitId ? { failedUnitId: parsed.data.failedUnitId } : {}),
+            ...(parsed.data.secondaryIgnitionRow !== undefined && parsed.data.secondaryIgnitionCol !== undefined
+              ? {
+                  secondaryIgnition: {
+                    row: parsed.data.secondaryIgnitionRow,
+                    col: parsed.data.secondaryIgnitionCol,
+                  },
+                }
+              : {}),
+          }
+        : undefined;
+    res.json(store.disruptWindShiftMission(req.params.missionId, override));
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Disruption failed" });
+  }
+});
+
+app.post("/v1/missions/:missionId/replan", (req, res) => {
+  try {
+    res.json(store.replanWindShiftMission(req.params.missionId));
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Replan failed" });
+  }
+});
+
+app.post("/v1/missions/:missionId/environment", (req, res) => {
+  const schema = z.object({
+    windSpeedMps: z.number().min(0.5).max(45).optional(),
+    windFromDeg: z.number().min(0).max(360).optional(),
+    windShiftPerHourDeg: z.number().min(-90).max(90).optional(),
+    temperatureC: z.number().min(-10).max(55).optional(),
+    relativeHumidityPct: z.number().min(5).max(100).optional(),
+    precipitationMmPerHr: z.number().min(0).max(30).optional(),
+    note: z.string().min(1).max(180).optional(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid environment parameters", issues: parsed.error.issues });
+    return;
+  }
+  try {
+    res.json(store.updateWindShiftEnvironment(req.params.missionId, parsed.data));
+  } catch (err) {
+    res.status(404).json({ error: err instanceof Error ? err.message : "Environment update failed" });
+  }
+});
+
+app.get("/v1/missions/:missionId/evaluation", (req, res) => {
+  try {
+    res.json(store.getWindShiftEvaluation(req.params.missionId));
+  } catch (err) {
+    res.status(404).json({ error: err instanceof Error ? err.message : "Evaluation not found" });
+  }
+});
+
+app.get("/v1/missions/:missionId/comparison", (req, res) => {
+  try {
+    const recompute = req.query.recompute === "true";
+    res.json(store.getWindShiftComparison(req.params.missionId, recompute));
+  } catch (err) {
+    res.status(404).json({ error: err instanceof Error ? err.message : "Comparison not found" });
+  }
 });
 
 app.get("/v1/agents/tasks", (_req, res) => {
@@ -790,7 +1015,7 @@ app.post("/v1/scenarios", (req, res) => {
     datasetVersionId: z.string().min(1),
     ignitionRow: z.number().int().min(0).max(63),
     ignitionCol: z.number().int().min(0).max(63),
-    durationMinutes: z.number().int().min(20).max(360),
+    durationMinutes: z.number().int().min(20).max(1440),
     windSpeedMps: z.number().min(0).max(40),
     windFromDeg: z.number().min(0).max(360),
     temperatureC: z.number().min(-10).max(55),
@@ -858,7 +1083,7 @@ app.post("/v1/scenarios/compare", (req, res) => {
     name: z.string().min(2).max(120).optional(),
     ignitionRow: z.number().int().min(0).max(63).optional(),
     ignitionCol: z.number().int().min(0).max(63).optional(),
-    durationMinutes: z.number().int().min(30).max(360).optional(),
+    durationMinutes: z.number().int().min(30).max(1440).optional(),
     windSpeedMps: z.number().min(0).max(40).optional(),
     windFromDeg: z.number().min(0).max(360).optional(),
     temperatureC: z.number().min(-10).max(55).optional(),
@@ -1055,13 +1280,47 @@ app.get("/v1/runs/:runId/risk", (req, res) => {
     res.status(404).json({ error: "Run not found" });
     return;
   }
+  const hasSession = store.sessions.has(run.runId);
   const risk = store.getStaticRiskForRun(run);
   res.json({
     runId: run.runId,
     datasetVersionId: run.datasetVersionId,
-    label: "Deterministic Static Ignition Risk Score (distinct from physical burning fire state)",
+    label: hasSession
+      ? "Dynamic Runtime Ignition Risk Score (live runtime wind + downwind plume exposure)"
+      : "Deterministic Static Ignition Risk Score (distinct from physical burning fire state)",
     risk,
   });
+});
+
+app.post("/v1/runs/:runId/step", (req, res) => {
+  try {
+    const result = store.stepRun(req.params.runId);
+    res.json({
+      run: store.summarizeRunForList(result.run),
+      snapshot: result.snapshot,
+      checkpointCreated: result.checkpointCreated,
+    });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Failed to step run" });
+  }
+});
+
+app.post("/v1/runs/:runId/pause", (req, res) => {
+  try {
+    const run = store.pauseRun(req.params.runId);
+    res.json(store.summarizeRunForList(run));
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Failed to pause run" });
+  }
+});
+
+app.post("/v1/runs/:runId/resume", (req, res) => {
+  try {
+    const run = store.resumeRun(req.params.runId);
+    res.json(store.summarizeRunForList(run));
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Failed to resume run" });
+  }
 });
 
 app.get("/v1/runs/:runId/cells/:row/:col", (req, res) => {

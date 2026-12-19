@@ -17,6 +17,7 @@ import {
   SYSTEM_TOUR_STEPS,
   SYSTEM_VIEWS,
 } from "../src/core/systemGuide";
+import { parseAlexControlCommands, type AlexControlAction } from "../src/core/alexControl";
 import { store } from "./store";
 
 let cachedGeminiClient: GoogleGenAI | null = null;
@@ -463,6 +464,7 @@ export interface AlexCommandResult {
   sectionTitle?: string;
   headingMatch?: string;
   tourStep?: number;
+  controlActions?: AlexControlAction[];
   data?: Record<string, unknown>;
 }
 
@@ -527,6 +529,20 @@ export async function processAlexCommand(params: {
   const dataset =
     (params.activeDatasetId ? store.datasets.get(params.activeDatasetId) : undefined) ??
     store.getPrimaryDataset();
+
+  // 0. Direct full-control directives (Live Lab, fluid CFD, brushes, weather, camera, layers, mission)
+  const parsedControl = parseAlexControlCommands(params.message);
+  if (parsedControl.actions.length > 0) {
+    const opensMission = parsedControl.actions.some((a) => a.type === "mission_control");
+    return {
+      toolInvoked: "alex_full_control",
+      providerUsed: "local-deterministic",
+      suggestedView: opensMission ? undefined : "map",
+      evidenceRefs: parsedControl.actions.map((a) => `CTRL:${a.type}`),
+      controlActions: parsedControl.actions,
+      replyText: `Executed ${parsedControl.actions.length} control directive(s): ${parsedControl.summary ?? parsedControl.actions.map((a) => a.type).join(", ")}.`,
+    };
+  }
 
   // 1. Section-by-section guided tour (start / next / prev / next page / prev page)
   const wantsTourStart =

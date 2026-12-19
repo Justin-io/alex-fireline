@@ -8,6 +8,10 @@ import {
   ScenarioComparisonResult,
   ScenarioConfig,
   SimulationRun,
+  TickSnapshot,
+  WindShiftComparisonResult,
+  WindShiftEvaluationMetrics,
+  WindShiftMissionState,
 } from "../core/contracts";
 import type { DatasetInspectResult } from "../core/dataset";
 import type {
@@ -552,6 +556,99 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getMissions: () => reqJson<{ items: MissionRecord[] }>("/v1/missions"),
+  listWindShiftMissions: () =>
+    reqJson<{ items: WindShiftMissionState[] }>("/v1/missions/wind-shift"),
+  startWindShiftMission: (payload?: {
+    title?: string;
+    datasetVersionId?: string;
+    name?: string;
+    ignitionRow?: number;
+    ignitionCol?: number;
+    ignitionCells?: Array<{ row: number; col: number }>;
+    durationMinutes?: number;
+    eventAtMinute?: number;
+    windSpeedMps?: number;
+    windFromDeg?: number;
+    windDirectionDeltaDeg?: number;
+    windSpeedMultiplier?: number;
+    temperatureC?: number;
+    relativeHumidityPct?: number;
+    fuelMoistureMultiplier?: number;
+    strategyId?: "NO_INTERVENTION" | "GREEDY_NEAREST" | "PRIORITY_WEIGHTED_L2" | "OPTIMISED_L3";
+    reserveUnitCount?: number;
+    randomSeed?: number;
+    failedUnitId?: string;
+    secondaryIgnitionRow?: number;
+    secondaryIgnitionCol?: number;
+    autoAdvanceToTick?: number;
+  }) =>
+    reqJson<WindShiftMissionState>("/v1/missions/wind-shift/start", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
+  getWindShiftMissionState: (missionId: string) =>
+    reqJson<WindShiftMissionState>(`/v1/missions/${encodeURIComponent(missionId)}/state`),
+  advanceWindShiftMission: (missionId: string, targetTick: number) =>
+    reqJson<WindShiftMissionState>(`/v1/missions/${encodeURIComponent(missionId)}/advance`, {
+      method: "POST",
+      body: JSON.stringify({ targetTick }),
+    }),
+  disruptWindShiftMission: (
+    missionId: string,
+    payload?: {
+      directionDeltaDeg?: number;
+      speedMultiplier?: number;
+      failedUnitId?: string;
+      secondaryIgnitionRow?: number;
+      secondaryIgnitionCol?: number;
+    },
+  ) =>
+    reqJson<WindShiftMissionState>(`/v1/missions/${encodeURIComponent(missionId)}/disrupt`, {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
+  replanWindShiftMission: (missionId: string) =>
+    reqJson<WindShiftMissionState>(`/v1/missions/${encodeURIComponent(missionId)}/replan`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  updateMissionEnvironment: (
+    missionId: string,
+    payload: {
+      windSpeedMps?: number;
+      windFromDeg?: number;
+      windShiftPerHourDeg?: number;
+      temperatureC?: number;
+      relativeHumidityPct?: number;
+      precipitationMmPerHr?: number;
+      note?: string;
+    },
+  ) =>
+    reqJson<WindShiftMissionState>(`/v1/missions/${encodeURIComponent(missionId)}/environment`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getWindShiftEvaluation: (missionId: string) =>
+    reqJson<WindShiftEvaluationMetrics>(`/v1/missions/${encodeURIComponent(missionId)}/evaluation`),
+  getWindShiftComparison: (missionId: string, recompute = false) =>
+    reqJson<WindShiftComparisonResult>(
+      `/v1/missions/${encodeURIComponent(missionId)}/comparison${recompute ? "?recompute=true" : ""}`,
+    ),
+  stepRun: (runId: string) =>
+    reqJson<{ run: RunSummaryItem; snapshot: TickSnapshot; checkpointCreated: boolean }>(
+      `/v1/runs/${encodeURIComponent(runId)}/step`,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
+  pauseRun: (runId: string) =>
+    reqJson<RunSummaryItem>(`/v1/runs/${encodeURIComponent(runId)}/pause`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  resumeRun: (runId: string) =>
+    reqJson<RunSummaryItem>(`/v1/runs/${encodeURIComponent(runId)}/resume`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
   getAgentTasks: () => reqJson<{ items: AgentTaskRecord[] }>("/v1/agents/tasks"),
   getEvents: () => reqJson<{ items: DomainEvent[] }>("/v1/events"),
   getProviders: () => reqJson<ProvidersPayload>("/v1/providers"),
@@ -600,6 +697,7 @@ export const api = {
       sectionTitle?: string;
       headingMatch?: string;
       tourStep?: number | null;
+      controlActions?: import("../core/alexControl").AlexControlAction[];
     }>("/v1/alex/command", {
       method: "POST",
       body: JSON.stringify({
