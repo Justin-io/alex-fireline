@@ -68,10 +68,14 @@ ensureNasaPowerDatasetInStore();
 
 app.use(express.json({ limit: "8mb" }));
 
-// Security response headers (iframe-friendly, no X-Frame-Options blocking AI Studio preview)
+// Security response headers (iframe-friendly, CSP allows Vite/React/Three/ECharts/WS offline-first)
 app.use((_req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ws: wss: https:; worker-src 'self' blob:; frame-ancestors 'self' *;",
+  );
   next();
 });
 
@@ -1784,6 +1788,25 @@ app.post("/v1/blackout/ingest-unknown", (req, res) => {
   } catch (err) {
     res.status(422).json({ error: err instanceof Error ? err.message : "Unable to parse unknown dataset" });
   }
+});
+
+// ---- Core Multi-Seed Benchmark Report (CORE-BLACKOUT-64X64) ----
+app.get("/v1/benchmarks/core", (_req, res) => {
+  const reportPath = path.resolve(process.cwd(), "storage", "datasets", "blackout", "outputs", "core_benchmark_report.json");
+  if (!fs.existsSync(reportPath)) {
+    res.status(404).json({ error: "Core benchmark report not generated yet. Run scripts/benchmark_core_strategies.ts." });
+    return;
+  }
+  try {
+    res.json(JSON.parse(fs.readFileSync(reportPath, "utf-8")));
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load core benchmark report" });
+  }
+});
+
+// Reject unknown /v1/* routes with structured JSON 404 instead of SPA index.html
+app.all("/v1/*", (req, res) => {
+  res.status(404).json({ error: `API route not found: ${req.method} ${req.path}` });
 });
 
 // ---- Mount Vite Dev Middleware or Static Production Build ----

@@ -1,0 +1,706 @@
+{
+  "generatedAt": "2026-12-22T20:46:42.776Z",
+  "datasetId": "CORE-BLACKOUT-64X64",
+  "gridSpec": "64x64 · 100 m · 10-min ticks",
+  "durationMinutes": 360,
+  "ignitionCell": "C2015 (row=31, col=31)",
+  "unitCount": 6,
+  "seeds": [
+    41027,
+    42019,
+    43013,
+    44017,
+    45007,
+    46021,
+    47017,
+    48023,
+    49009,
+    50021
+  ],
+  "strategies": {
+    "NO_INTERVENTION": {
+      "nSeeds": 10,
+      "containedRuns": 0,
+      "burnedHa": {
+        "mean": 542.9,
+        "std": 3.28,
+        "min": 538,
+        "max": 548
+      },
+      "containmentMin": {
+        "mean": 360,
+        "std": 0,
+        "min": 360,
+        "max": 360
+      },
+      "travelDistanceM": {
+        "mean": 0,
+        "std": 0,
+        "min": 0,
+        "max": 0
+      },
+      "assetExposure": {
+        "mean": 1.06,
+        "std": 0
+      },
+      "objectiveJ": {
+        "mean": 554.23,
+        "std": 3.28
+      }
+    },
+    "GREEDY_NEAREST": {
+      "nSeeds": 10,
+      "containedRuns": 0,
+      "burnedHa": {
+        "mean": 475.2,
+        "std": 6.99,
+        "min": 465,
+        "max": 489
+      },
+      "containmentMin": {
+        "mean": 360,
+        "std": 0,
+        "min": 360,
+        "max": 360
+      },
+      "travelDistanceM": {
+        "mean": 39962.81,
+        "std": 926.92,
+        "min": 38248.73,
+        "max": 41187.2
+      },
+      "assetExposure": {
+        "mean": 1.03,
+        "std": 0.06
+      },
+      "objectiveJ": {
+        "mean": 863.46,
+        "std": 11.41
+      }
+    },
+    "PRIORITY_WEIGHTED_L2": {
+      "nSeeds": 10,
+      "containedRuns": 0,
+      "burnedHa": {
+        "mean": 402,
+        "std": 14.61,
+        "min": 380,
+        "max": 421
+      },
+      "containmentMin": {
+        "mean": 360,
+        "std": 0,
+        "min": 360,
+        "max": 360
+      },
+      "travelDistanceM": {
+        "mean": 40822.18,
+        "std": 1053.81,
+        "min": 38655.83,
+        "max": 42194.31
+      },
+      "assetExposure": {
+        "mean": 0.58,
+        "std": 0.12
+      },
+      "objectiveJ": {
+        "mean": 794.45,
+        "std": 16.5
+      }
+    },
+    "OPTIMISED_L3": {
+      "nSeeds": 10,
+      "containedRuns": 0,
+      "burnedHa": {
+        "mean": 388.3,
+        "std": 9.24,
+        "min": 369,
+        "max": 402
+      },
+      "containmentMin": {
+        "mean": 360,
+        "std": 0,
+        "min": 360,
+        "max": 360
+      },
+      "travelDistanceM": {
+        "mean": 39539.94,
+        "std": 1091.29,
+        "min": 37173.01,
+        "max": 41135.74
+      },
+      "assetExposure": {
+        "mean": 0.48,
+        "std": 0.02
+      },
+      "objectiveJ": {
+        "mean": 771.97,
+        "std": 11.19
+      }
+    }
+  },
+  "deltas": {
+    "l3VsL0BurnReductionPct": 28.48,
+    "l3VsL1BurnReductionPct": 18.29,
+    "l3VsL0ContainmentReductionPct": 0,
+    "l3VsL1ContainmentReductionPct": 0,
+    "l3VsL1TravelReductionPct": 1.06,
+    "l3VsL0ExposureReductionPct": 54.72,
+    "l3VsL1ExposureReductionPct": 53.4,
+    "l3WinsVsL0": 10,
+    "l3WinsVsL1": 10
+  },
+  "windShiftAdaptability": {
+    "nSeeds": 5,
+    "avgBurnReductionPct": 0.67,
+    "avgBaselineBurnedHa": 371.4,
+    "avgAdaptiveBurnedHa": 369,
+    "allInvariantsPassed": true,
+    "rows": [
+      {
+        "seed": 41027,
+        "baselineBurnedHa": 370,
+        "adaptiveBurnedHa": 372,
+        "burnedReductionPct": -0.57,
+        "baselineTravelM": 32261.76,
+        "adaptiveTravelM": 33186.04,
+        "objectiveImprovement": 6.8,
+        "invariantsPassed": true
+      },
+      {
+        "seed": 42019,
+        "baselineBurnedHa": 372,
+        "adaptiveBurnedHa": 366,
+        "burnedReductionPct": 1.69,
+        "baselineTravelM": 31530.4,
+        "adaptiveTravelM": 32113.23,
+        "objectiveImprovement": -1.34,
+        "invariantsPassed": true
+      },
+      {
+        "seed": 43013,
+        "baselineBurnedHa": 376,
+        "adaptiveBurnedHa": 367,
+        "burnedReductionPct": 2.51,
+        "baselineTravelM": 33003.19,
+        "adaptiveTravelM": 32113.23,
+        "objectiveImprovement": -17.42,
+        "invariantsPassed": true
+      },
+      {
+        "seed": 44017,
+        "baselineBurnedHa": 371,
+        "adaptiveBurnedHa": 373,
+        "burnedReductionPct": -0.57,
+        "baselineTravelM": 31654.66,
+        "adaptiveTravelM": 33186.04,
+        "objectiveImprovement": 12.96,
+        "invariantsPassed": true
+      },
+      {
+        "seed": 45007,
+        "baselineBurnedHa": 368,
+        "adaptiveBurnedHa": 367,
+        "burnedReductionPct": 0.29,
+        "baselineTravelM": 32886.03,
+        "adaptiveTravelM": 34051.73,
+        "objectiveImprovement": 5.74,
+        "invariantsPassed": true
+      }
+    ]
+  },
+  "paretoFrontier": [
+    {
+      "label": "L0 No Action",
+      "strategyId": "NO_INTERVENTION",
+      "reserveUnitCount": 0,
+      "burnedHa": 545,
+      "containmentMin": 360,
+      "travelDistanceKm": 0,
+      "assetExposure": 1.06,
+      "objectiveJ": 556.33
+    },
+    {
+      "label": "L1 Greedy (R=0)",
+      "strategyId": "GREEDY_NEAREST",
+      "reserveUnitCount": 0,
+      "burnedHa": 473,
+      "containmentMin": 360,
+      "travelDistanceKm": 39.556,
+      "assetExposure": 1.06,
+      "objectiveJ": 858.06
+    },
+    {
+      "label": "L2 Priority (R=0)",
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "reserveUnitCount": 0,
+      "burnedHa": 414,
+      "containmentMin": 360,
+      "travelDistanceKm": 43.333,
+      "assetExposure": 0.65,
+      "objectiveJ": 827.08
+    },
+    {
+      "label": "L2 Priority (R=1)",
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "reserveUnitCount": 1,
+      "burnedHa": 388,
+      "containmentMin": 360,
+      "travelDistanceKm": 41.811,
+      "assetExposure": 0.46,
+      "objectiveJ": 787.19
+    },
+    {
+      "label": "L2 Priority (R=2)",
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "reserveUnitCount": 2,
+      "burnedHa": 418,
+      "containmentMin": 360,
+      "travelDistanceKm": 40.26,
+      "assetExposure": 0.65,
+      "objectiveJ": 805.2
+    },
+    {
+      "label": "L3 Optimised (R=0)",
+      "strategyId": "OPTIMISED_L3",
+      "reserveUnitCount": 0,
+      "burnedHa": 349,
+      "containmentMin": 360,
+      "travelDistanceKm": 36.742,
+      "assetExposure": 0.46,
+      "objectiveJ": 711.52
+    },
+    {
+      "label": "L3 Optimised (R=1)",
+      "strategyId": "OPTIMISED_L3",
+      "reserveUnitCount": 1,
+      "burnedHa": 390,
+      "containmentMin": 360,
+      "travelDistanceKm": 39.27,
+      "assetExposure": 0.49,
+      "objectiveJ": 771.53
+    },
+    {
+      "label": "L3 Optimised (R=2)",
+      "strategyId": "OPTIMISED_L3",
+      "reserveUnitCount": 2,
+      "burnedHa": 362,
+      "containmentMin": 360,
+      "travelDistanceKm": 40.863,
+      "assetExposure": 0.65,
+      "objectiveJ": 755.32
+    }
+  ],
+  "perSeedRows": [
+    {
+      "seed": 41027,
+      "strategyId": "NO_INTERVENTION",
+      "burnedHa": 545,
+      "containmentMin": null,
+      "travelDistanceM": 0,
+      "assetExposure": 1.06,
+      "objectiveJ": 556.33
+    },
+    {
+      "seed": 41027,
+      "strategyId": "GREEDY_NEAREST",
+      "burnedHa": 473,
+      "containmentMin": null,
+      "travelDistanceM": 39555.84,
+      "assetExposure": 1.06,
+      "objectiveJ": 858.06
+    },
+    {
+      "seed": 41027,
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "burnedHa": 388,
+      "containmentMin": null,
+      "travelDistanceM": 41811.46,
+      "assetExposure": 0.46,
+      "objectiveJ": 787.19
+    },
+    {
+      "seed": 41027,
+      "strategyId": "OPTIMISED_L3",
+      "burnedHa": 390,
+      "containmentMin": null,
+      "travelDistanceM": 39270.07,
+      "assetExposure": 0.49,
+      "objectiveJ": 771.53
+    },
+    {
+      "seed": 42019,
+      "strategyId": "NO_INTERVENTION",
+      "burnedHa": 538,
+      "containmentMin": null,
+      "travelDistanceM": 0,
+      "assetExposure": 1.06,
+      "objectiveJ": 549.33
+    },
+    {
+      "seed": 42019,
+      "strategyId": "GREEDY_NEAREST",
+      "burnedHa": 478,
+      "containmentMin": null,
+      "travelDistanceM": 39497.25,
+      "assetExposure": 1.06,
+      "objectiveJ": 862.59
+    },
+    {
+      "seed": 42019,
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "burnedHa": 411,
+      "containmentMin": null,
+      "travelDistanceM": 40252.89,
+      "assetExposure": 0.65,
+      "objectiveJ": 799.44
+    },
+    {
+      "seed": 42019,
+      "strategyId": "OPTIMISED_L3",
+      "burnedHa": 393,
+      "containmentMin": null,
+      "travelDistanceM": 39138.69,
+      "assetExposure": 0.46,
+      "objectiveJ": 773.4
+    },
+    {
+      "seed": 43013,
+      "strategyId": "NO_INTERVENTION",
+      "burnedHa": 539,
+      "containmentMin": null,
+      "travelDistanceM": 0,
+      "assetExposure": 1.06,
+      "objectiveJ": 550.33
+    },
+    {
+      "seed": 43013,
+      "strategyId": "GREEDY_NEAREST",
+      "burnedHa": 465,
+      "containmentMin": null,
+      "travelDistanceM": 39714.41,
+      "assetExposure": 1.06,
+      "objectiveJ": 851.33
+    },
+    {
+      "seed": 43013,
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "burnedHa": 392,
+      "containmentMin": null,
+      "travelDistanceM": 40804.36,
+      "assetExposure": 0.65,
+      "objectiveJ": 783.55
+    },
+    {
+      "seed": 43013,
+      "strategyId": "OPTIMISED_L3",
+      "burnedHa": 391,
+      "containmentMin": null,
+      "travelDistanceM": 39687.22,
+      "assetExposure": 0.49,
+      "objectiveJ": 777.16
+    },
+    {
+      "seed": 44017,
+      "strategyId": "NO_INTERVENTION",
+      "burnedHa": 545,
+      "containmentMin": null,
+      "travelDistanceM": 0,
+      "assetExposure": 1.06,
+      "objectiveJ": 556.33
+    },
+    {
+      "seed": 44017,
+      "strategyId": "GREEDY_NEAREST",
+      "burnedHa": 476,
+      "containmentMin": null,
+      "travelDistanceM": 41128.63,
+      "assetExposure": 0.92,
+      "objectiveJ": 873.35
+    },
+    {
+      "seed": 44017,
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "burnedHa": 413,
+      "containmentMin": null,
+      "travelDistanceM": 40901.4,
+      "assetExposure": 0.65,
+      "objectiveJ": 806.62
+    },
+    {
+      "seed": 44017,
+      "strategyId": "OPTIMISED_L3",
+      "burnedHa": 384,
+      "containmentMin": null,
+      "travelDistanceM": 37173.01,
+      "assetExposure": 0.49,
+      "objectiveJ": 750.05
+    },
+    {
+      "seed": 45007,
+      "strategyId": "NO_INTERVENTION",
+      "burnedHa": 542,
+      "containmentMin": null,
+      "travelDistanceM": 0,
+      "assetExposure": 1.06,
+      "objectiveJ": 553.33
+    },
+    {
+      "seed": 45007,
+      "strategyId": "GREEDY_NEAREST",
+      "burnedHa": 480,
+      "containmentMin": null,
+      "travelDistanceM": 40021.51,
+      "assetExposure": 1.06,
+      "objectiveJ": 868.79
+    },
+    {
+      "seed": 45007,
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "burnedHa": 418,
+      "containmentMin": null,
+      "travelDistanceM": 41284.25,
+      "assetExposure": 0.65,
+      "objectiveJ": 814.69
+    },
+    {
+      "seed": 45007,
+      "strategyId": "OPTIMISED_L3",
+      "burnedHa": 369,
+      "containmentMin": null,
+      "travelDistanceM": 41135.74,
+      "assetExposure": 0.49,
+      "objectiveJ": 764.16
+    },
+    {
+      "seed": 46021,
+      "strategyId": "NO_INTERVENTION",
+      "burnedHa": 539,
+      "containmentMin": null,
+      "travelDistanceM": 0,
+      "assetExposure": 1.06,
+      "objectiveJ": 550.33
+    },
+    {
+      "seed": 46021,
+      "strategyId": "GREEDY_NEAREST",
+      "burnedHa": 489,
+      "containmentMin": null,
+      "travelDistanceM": 41187.2,
+      "assetExposure": 0.92,
+      "objectiveJ": 886.81
+    },
+    {
+      "seed": 46021,
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "burnedHa": 388,
+      "containmentMin": null,
+      "travelDistanceM": 39762.94,
+      "assetExposure": 0.34,
+      "objectiveJ": 771.84
+    },
+    {
+      "seed": 46021,
+      "strategyId": "OPTIMISED_L3",
+      "burnedHa": 386,
+      "containmentMin": null,
+      "travelDistanceM": 40811.49,
+      "assetExposure": 0.49,
+      "objectiveJ": 779.86
+    },
+    {
+      "seed": 47017,
+      "strategyId": "NO_INTERVENTION",
+      "burnedHa": 544,
+      "containmentMin": null,
+      "travelDistanceM": 0,
+      "assetExposure": 1.06,
+      "objectiveJ": 555.33
+    },
+    {
+      "seed": 47017,
+      "strategyId": "GREEDY_NEAREST",
+      "burnedHa": 477,
+      "containmentMin": null,
+      "travelDistanceM": 39497.25,
+      "assetExposure": 1.06,
+      "objectiveJ": 861.59
+    },
+    {
+      "seed": 47017,
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "burnedHa": 412,
+      "containmentMin": null,
+      "travelDistanceM": 38655.83,
+      "assetExposure": 0.46,
+      "objectiveJ": 787.24
+    },
+    {
+      "seed": 47017,
+      "strategyId": "OPTIMISED_L3",
+      "burnedHa": 402,
+      "containmentMin": null,
+      "travelDistanceM": 39911.48,
+      "assetExposure": 0.46,
+      "objectiveJ": 787.29
+    },
+    {
+      "seed": 48023,
+      "strategyId": "NO_INTERVENTION",
+      "burnedHa": 544,
+      "containmentMin": null,
+      "travelDistanceM": 0,
+      "assetExposure": 1.06,
+      "objectiveJ": 555.33
+    },
+    {
+      "seed": 48023,
+      "strategyId": "GREEDY_NEAREST",
+      "burnedHa": 466,
+      "containmentMin": null,
+      "travelDistanceM": 41062.92,
+      "assetExposure": 1.06,
+      "objectiveJ": 863.12
+    },
+    {
+      "seed": 48023,
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "burnedHa": 397,
+      "containmentMin": null,
+      "travelDistanceM": 42194.31,
+      "assetExposure": 0.65,
+      "objectiveJ": 800.97
+    },
+    {
+      "seed": 48023,
+      "strategyId": "OPTIMISED_L3",
+      "burnedHa": 380,
+      "containmentMin": null,
+      "travelDistanceM": 39111.49,
+      "assetExposure": 0.49,
+      "objectiveJ": 758.97
+    },
+    {
+      "seed": 49009,
+      "strategyId": "NO_INTERVENTION",
+      "burnedHa": 545,
+      "containmentMin": null,
+      "travelDistanceM": 0,
+      "assetExposure": 1.06,
+      "objectiveJ": 556.33
+    },
+    {
+      "seed": 49009,
+      "strategyId": "GREEDY_NEAREST",
+      "burnedHa": 471,
+      "containmentMin": null,
+      "travelDistanceM": 38248.73,
+      "assetExposure": 1.06,
+      "objectiveJ": 845.6
+    },
+    {
+      "seed": 49009,
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "burnedHa": 380,
+      "containmentMin": null,
+      "travelDistanceM": 40852.9,
+      "assetExposure": 0.65,
+      "objectiveJ": 773.24
+    },
+    {
+      "seed": 49009,
+      "strategyId": "OPTIMISED_L3",
+      "burnedHa": 391,
+      "containmentMin": null,
+      "travelDistanceM": 40011.48,
+      "assetExposure": 0.49,
+      "objectiveJ": 779.76
+    },
+    {
+      "seed": 50021,
+      "strategyId": "NO_INTERVENTION",
+      "burnedHa": 548,
+      "containmentMin": null,
+      "travelDistanceM": 0,
+      "assetExposure": 1.06,
+      "objectiveJ": 559.33
+    },
+    {
+      "seed": 50021,
+      "strategyId": "GREEDY_NEAREST",
+      "burnedHa": 477,
+      "containmentMin": null,
+      "travelDistanceM": 39714.4,
+      "assetExposure": 1.06,
+      "objectiveJ": 863.33
+    },
+    {
+      "seed": 50021,
+      "strategyId": "PRIORITY_WEIGHTED_L2",
+      "burnedHa": 421,
+      "containmentMin": null,
+      "travelDistanceM": 41701.42,
+      "assetExposure": 0.65,
+      "objectiveJ": 819.73
+    },
+    {
+      "seed": 50021,
+      "strategyId": "OPTIMISED_L3",
+      "burnedHa": 397,
+      "containmentMin": null,
+      "travelDistanceM": 39148.74,
+      "assetExposure": 0.46,
+      "objectiveJ": 777.48
+    }
+  ],
+  "units": [
+    {
+      "unitId": "U1",
+      "callsign": "Unit U1 (8-cell crew)",
+      "startCell": "C0000",
+      "speedMPerMin": 90,
+      "capacityCells": 8,
+      "cooldownMin": 30
+    },
+    {
+      "unitId": "U2",
+      "callsign": "Unit U2 (10-cell crew)",
+      "startCell": "C0063",
+      "speedMPerMin": 80,
+      "capacityCells": 10,
+      "cooldownMin": 40
+    },
+    {
+      "unitId": "U3",
+      "callsign": "Unit U3 (12-cell crew)",
+      "startCell": "C4032",
+      "speedMPerMin": 70,
+      "capacityCells": 12,
+      "cooldownMin": 45
+    },
+    {
+      "unitId": "U4",
+      "callsign": "Unit U4 (6-cell crew)",
+      "startCell": "C4095",
+      "speedMPerMin": 100,
+      "capacityCells": 6,
+      "cooldownMin": 25
+    },
+    {
+      "unitId": "U5",
+      "callsign": "Unit U5 (14-cell crew)",
+      "startCell": "C0032",
+      "speedMPerMin": 60,
+      "capacityCells": 14,
+      "cooldownMin": 50
+    },
+    {
+      "unitId": "U6",
+      "callsign": "Unit U6 (9-cell crew)",
+      "startCell": "C2048",
+      "speedMPerMin": 85,
+      "capacityCells": 9,
+      "cooldownMin": 35
+    }
+  ]
+}

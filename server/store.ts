@@ -40,6 +40,7 @@ import { buildAnalystExamplesFromRuns, AdaptionDatasetBundle } from "../src/core
 import { snapScenarioToDataset } from "../src/core/presets";
 import type { CleanedDatasetRecord } from "../src/core/dataCleaner";
 import { loadCachedRealDatasets } from "./realGeoIngest";
+import { loadCoreBlackoutDataset } from "./coreDataset";
 import {
   DEFAULT_TRIGGER_POLICY,
   evaluateProactiveIntelligence,
@@ -197,6 +198,8 @@ export class FirelineStore {
           for (const rds of cachedReal) {
             if (!isLegacyDemo(rds)) this.datasets.set(rds.datasetVersionId, stripLegacyFlag(rds));
           }
+          const coreDs = loadCoreBlackoutDataset();
+          if (coreDs) this.datasets.set(coreDs.datasetVersionId, coreDs);
 
           if (this.datasets.size > 0) {
             this.cleanedDatasets = (Array.isArray(raw.cleanedDatasets) ? raw.cleanedDatasets : []).map(
@@ -252,6 +255,8 @@ export class FirelineStore {
     for (const rds of cachedReal) {
       if (!isLegacyDemo(rds)) this.datasets.set(rds.datasetVersionId, stripLegacyFlag(rds));
     }
+    const coreDs = loadCoreBlackoutDataset();
+    if (coreDs) this.datasets.set(coreDs.datasetVersionId, coreDs);
     if (this.datasets.size > 0) {
       this.recordAudit({
         actor: "system:bootstrap",

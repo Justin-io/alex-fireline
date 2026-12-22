@@ -1330,15 +1330,57 @@ function coordinateTacticalUnits(
   ).length;
   const dispatchBudget = Math.max(0, maxActiveDispatch - currentlyActive);
 
-  const candidatesToAssign = idleUnits.slice(0, dispatchBudget);
+  // In OPTIMISED_L3, sort eligible idle units by distance to the active fire centroid so nearest
+  // crews respond immediately and the farthest unit is held in reserve (instead of holding U6!).
+  let orderedIdleUnits = idleUnits;
+  if (scenario.strategyId === "OPTIMISED_L3" && idleUnits.length > 1 && burningNow.length > 0) {
+    let sumR = 0;
+    let sumC = 0;
+    for (const f of burningNow) {
+      sumR += f.coord.row;
+      sumC += f.coord.col;
+    }
+    const cR = sumR / burningNow.length;
+    const cC = sumC / burningNow.length;
+    orderedIdleUnits = [...idleUnits].sort(
+      (a, b) => Math.hypot(a.position.row - cR, a.position.col - cC) - Math.hypot(b.position.row - cR, b.position.col - cC),
+    );
+  }
+  const candidatesToAssign = orderedIdleUnits.slice(0, dispatchBudget);
+
+  // Geographic wind-toward unit vector for downwind head-fire leverage in L3.
+  const activeWind = internal.runtimeEnvironment
+    ? getEffectiveWindFromEnv(internal.runtimeEnvironment, internal.simulatedMinutes)
+    : getEffectiveWind(scenario, internal.simulatedMinutes);
+  const windRad = (activeWind.fromDeg * Math.PI) / 180;
+  const windTowardX = -Math.sin(windRad); // +col = East
+  const windTowardY = -Math.cos(windRad); // +row = North
+  const computeDownwindLeverage = (coord: GridCoord): number => {
+    let lev = 0;
+    for (const n of NEIGHBOURS_8) {
+      const nr = coord.row + n.dr;
+      const nc = coord.col + n.dc;
+      if (!inBounds(nr, nc)) continue;
+      const nIdx = cellIndex(nr, nc);
+      if (internal.fireStates[nIdx] !== FIRE_STATE_TO_CODE.UNBURNED || dataset.burnableMask[nIdx] !== 1) continue;
+      const mag = Math.hypot(n.dc, n.dr);
+      const align = Math.max(0, (n.dc / mag) * windTowardX + (n.dr / mag) * windTowardY);
+      lev += dataset.fuelLoad[nIdx] * (0.2 + 1.4 * align);
+    }
+    return lev;
+  };
 
   if (candidatesToAssign.length > 0 && burningNow.length > 0) {
-    // Select top candidate fire-front cells (deduplicated spatially for spread coverage)
-    const sortedTargets = [...burningNow].sort((a, b) =>
-      scenario.strategyId === "GREEDY_NEAREST"
-        ? b.intensity - a.intensity
-        : b.urgency - a.urgency,
-    );
+    // Select top candidate fire-front cells (L3 blends urgency with downwind head-fire leverage).
+    const sortedTargets = [...burningNow].sort((a, b) => {
+      if (scenario.strategyId === "GREEDY_NEAREST") return b.intensity - a.intensity;
+      if (scenario.strategyId === "OPTIMISED_L3") {
+        const scoreA = a.urgency + scenario.objectiveWeights.wA * computeDownwindLeverage(a.coord) * 0.45;
+        const scoreB = b.urgency + scenario.objectiveWeights.wA * computeDownwindLeverage(b.coord) * 0.45;
+        return scoreB - scoreA;
+      }
+      return b.urgency - a.urgency;
+    });
     const chosenTargets: typeof burningNow = [];
     for (const t of sortedTargets) {
       const tooClose = chosenTargets.some(
@@ -1351,7 +1393,8 @@ function coordinateTacticalUnits(
     }
 
     // Build cost matrix (units x targets)
-    const wD = scenario.objectiveWeights.wD * 120;
+    const { wA, wT, wD: rawWd, wV } = scenario.objectiveWeights;
+    const wD = rawWd * 120;
     const costMatrix: number[][] = [];
     const routeCache = new Map<string, ReturnType<typeof findRouteAStar>>();
 
@@ -1378,9 +1421,17 @@ function coordinateTacticalUnits(
         } else if (scenario.strategyId === "PRIORITY_WEIGHTED_L2") {
           rowCosts.push(etaMin * 3.5 + routeRes.distanceM * 0.004 * wD - tgt.urgency * 14);
         } else {
-          // L3 Optimised objective-informed assignment cost
+          // L3 Optimised objective-weighted matching: truly honors wA, wT, wD, wV + downwind head-fire leverage.
           const suppFit = unit.suppressionRate * 10;
-          rowCosts.push(etaMin * 2.8 + routeRes.weightedCost * 0.015 - tgt.urgency * 22 - suppFit);
+          const dwLev = computeDownwindLeverage(tgt.coord);
+          rowCosts.push(
+            etaMin * (2.6 + wT * 2.0) +
+              routeRes.distanceM * (0.002 + rawWd * 0.45) +
+              routeRes.weightedCost * 0.004 -
+              tgt.urgency * (10 + wV * 2.8) -
+              wA * dwLev * 3.2 -
+              suppFit,
+          );
         }
       }
       costMatrix.push(rowCosts);

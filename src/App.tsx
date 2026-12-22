@@ -854,6 +854,9 @@ export default function App() {
         return (
           <OptimisationView
             datasetVersionId={dataset.datasetVersionId}
+            dark={dark}
+            availableDatasetIds={availableDatasets.map((d) => d.datasetVersionId)}
+            onSelectDataset={(id) => void handleSelectDataset(id)}
             onRunComparisonWithWeights={handleRunComparison}
           />
         );
