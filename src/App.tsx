@@ -57,6 +57,7 @@ import { OptimisationView } from "./views/OptimisationView";
 import { RunsView } from "./views/RunsView";
 import { ComparisonsView } from "./views/ComparisonsView";
 import { WindShiftMissionView } from "./views/WindShiftMissionView";
+import { BlackoutMissionView } from "./views/BlackoutMissionView";
 import { AdaptionLabView } from "./views/AdaptionLabView";
 import { AdminView, AgentIntelView, ProvidersView } from "./views/ProvidersAndAdminViews";
 
@@ -132,6 +133,7 @@ export default function App() {
   const [proactiveAlert, setProactiveAlert] = useState<ProactiveAlert | null>(null);
   const [activeView, setActiveView] = useState<ViewId>("overview");
   const [mission01Open, setMission01Open] = useState(false);
+  const [blackoutOpen, setBlackoutOpen] = useState(false);
   const [windShiftMission, setWindShiftMission] = useState<WindShiftMissionState | null>(null);
   const [activeSection, setActiveSection] = useState<string | null>(null);
   const [spotlightReq, setSpotlightReq] = useState<{
@@ -587,6 +589,7 @@ export default function App() {
 
   const navigateTo = useCallback((view: string) => {
     setMission01Open(false);
+    setBlackoutOpen(false);
     setActiveView(view as ViewId);
     setActiveSection(null);
     setSpotlightReq(null);
@@ -599,6 +602,7 @@ export default function App() {
       const mapActions: AlexControlAction[] = [];
       for (const act of actions) {
         if (act.type === "mission_control") {
+          setBlackoutOpen(false);
           if (act.action === "open") {
             setMission01Open(true);
           } else if (act.action === "close") {
@@ -622,6 +626,7 @@ export default function App() {
       }
       if (mapActions.length > 0) {
         setMission01Open(false);
+        setBlackoutOpen(false);
         setActiveView("map");
         setAlexControlBatch({ seq: Date.now() + Math.floor(Math.random() * 1000), actions: mapActions });
       }
@@ -632,6 +637,7 @@ export default function App() {
   const handleAlexNavigateTarget = useCallback((target: AlexNavTarget) => {
     const nextView = target.viewId as ViewId;
     setMission01Open(false);
+    setBlackoutOpen(false);
     setActiveView(nextView);
     setActiveSection(target.sectionId ?? null);
     setSidebarOpen(false);
@@ -719,6 +725,10 @@ export default function App() {
           </button>
         </div>
       );
+    }
+
+    if (blackoutOpen) {
+      return <BlackoutMissionView dark={dark} />;
     }
 
     if (mission01Open) {
@@ -1070,11 +1080,12 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setBlackoutOpen(false);
                 setMission01Open(true);
                 setSidebarOpen(false);
               }}
               className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                mission01Open
+                mission01Open && !blackoutOpen
                   ? "bg-[var(--fire)] border-[var(--fire)] text-white"
                   : "border-[var(--fire)]/60 bg-[var(--fire-soft)] text-[var(--fire)] hover:bg-[var(--fire)] hover:text-white"
               }`}
@@ -1087,6 +1098,25 @@ export default function App() {
                 <span className="font-mono text-[10px]">T+{windShiftMission.currentSimulatedMinutes}m</span>
               )}
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMission01Open(false);
+                setBlackoutOpen(true);
+                setSidebarOpen(false);
+              }}
+              className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                blackoutOpen
+                  ? "bg-indigo-600 border-indigo-500 text-white"
+                  : "border-indigo-500/60 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-600 hover:text-white"
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Radio className="w-3.5 h-3.5 shrink-0" />
+                Bonus: The Blackout
+              </span>
+              <span className="font-mono text-[10px]">v4</span>
+            </button>
             {NAV_GROUPS.map((group) => (
               <div key={group.title}>
                 <p className="px-3 mb-1.5 text-[10px] font-mono uppercase tracking-wider text-[var(--ink-muted)]">
@@ -1095,7 +1125,7 @@ export default function App() {
                 <div className="space-y-0.5">
                   {group.items.map((item) => {
                     const Icon = item.icon;
-                    const active = !mission01Open && activeView === item.id;
+                    const active = !mission01Open && !blackoutOpen && activeView === item.id;
                     return (
                       <button
                         key={item.id}
@@ -1129,7 +1159,7 @@ export default function App() {
         </aside>
 
         <main className="flex-1 min-w-0 p-4 sm:p-6 overflow-x-hidden">
-          <div key={mission01Open ? "mission-01" : activeView} className="view-enter max-w-[1440px] mx-auto">
+          <div key={blackoutOpen ? "blackout" : mission01Open ? "mission-01" : activeView} className="view-enter max-w-[1440px] mx-auto">
             {renderMainContent()}
           </div>
         </main>

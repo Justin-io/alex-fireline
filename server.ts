@@ -31,6 +31,16 @@ import {
 } from "./server/nasaFeeds";
 import { ingestRealWorldDataset, loadRealBenchmarksSummary } from "./server/realGeoIngest";
 import { getMlStatus, identifyUnknownDatasetMl, predictNextDaySpreadMl } from "./server/mlEngine";
+import {
+  getBlackoutCheckpoint,
+  getBlackoutForecastCsvPath,
+  getBlackoutStatus,
+  getBlackoutTerrainGrids,
+  getRealNdwsSampleChips,
+  ingestUnknownBlackoutDataset,
+  runUnknownSampleByName,
+} from "./server/blackoutService";
+import type { BlackoutScenarioId } from "./src/core/blackoutEngine";
 import { buildFullSystemContext } from "./server/systemContext";
 import {
   getAntigravityCliStatus,
@@ -1684,6 +1694,96 @@ app.post("/v1/alex/command", async (req, res) => {
     tourStep: parsed.data.tourStep ?? null,
   });
   res.json(result);
+});
+
+// ---- THE BLACKOUT (PS1 Bonus Mission — Offline Causal ML) ----
+app.get("/v1/blackout/status", (_req, res) => {
+  try {
+    res.json(getBlackoutStatus());
+  } catch (err) {
+    res.status(503).json({ error: err instanceof Error ? err.message : "Blackout runtime unavailable" });
+  }
+});
+
+app.get("/v1/blackout/terrain", (_req, res) => {
+  try {
+    res.json(getBlackoutTerrainGrids());
+  } catch (err) {
+    res.status(503).json({ error: err instanceof Error ? err.message : "Blackout terrain unavailable" });
+  }
+});
+
+app.get("/v1/blackout/checkpoint", (req, res) => {
+  const schema = z.object({
+    scenario: z.enum(["CAL01", "BLIND01", "BLIND02"]),
+    cutoff: z.coerce.number().int().refine((v) => [18, 30, 42, 54, 66].includes(v), {
+      message: "cutoff must be one of 18, 30, 42, 54, 66",
+    }),
+  });
+  const parsed = schema.safeParse({ scenario: req.query.scenario, cutoff: req.query.cutoff });
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid scenario or cutoff", issues: parsed.error.issues });
+    return;
+  }
+  try {
+    res.json(getBlackoutCheckpoint(parsed.data.scenario as BlackoutScenarioId, parsed.data.cutoff));
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Blackout inference failed" });
+  }
+});
+
+app.get("/v1/blackout/export/:scenario", (req, res) => {
+  const parsed = z.enum(["CAL01", "BLIND01", "BLIND02"]).safeParse(req.params.scenario);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid scenario id" });
+    return;
+  }
+  const csvPath = getBlackoutForecastCsvPath(parsed.data);
+  if (!csvPath) {
+    res.status(404).json({ error: "Forecast export not found" });
+    return;
+  }
+  res.download(csvPath, `${parsed.data}_forecasts.csv`);
+});
+
+app.get("/v1/blackout/unknown-samples", (_req, res) => {
+  try {
+    res.json({ items: getRealNdwsSampleChips() });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to list sample chips" });
+  }
+});
+
+app.post("/v1/blackout/run-sample/:name", (req, res) => {
+  const allowed = getRealNdwsSampleChips();
+  const safeName = path.basename(req.params.name);
+  if (!allowed.includes(safeName)) {
+    res.status(404).json({ error: "Unknown real sample chip" });
+    return;
+  }
+  try {
+    res.json(runUnknownSampleByName(safeName));
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to analyze sample chip" });
+  }
+});
+
+app.post("/v1/blackout/ingest-unknown", (req, res) => {
+  const schema = z.object({
+    fileName: z.string().min(1).max(160),
+    content: z.string().min(1).max(6_000_000),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid unknown dataset payload", issues: parsed.error.issues });
+    return;
+  }
+  try {
+    const safeName = path.basename(parsed.data.fileName).replace(/[^\w.\-]/g, "_");
+    res.json(ingestUnknownBlackoutDataset(safeName, parsed.data.content));
+  } catch (err) {
+    res.status(422).json({ error: err instanceof Error ? err.message : "Unable to parse unknown dataset" });
+  }
 });
 
 // ---- Mount Vite Dev Middleware or Static Production Build ----

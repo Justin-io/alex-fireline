@@ -11,3 +11,5 @@ storage/cleaned/
 storage/fireline-state.json
 storage/datasets/cleaned_ndws/cleaned/*.npz
 storage/datasets/live/*.zip
+__pycache__/
+*.py[cod]
