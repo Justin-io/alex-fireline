@@ -23,6 +23,7 @@ Complete inventory of the remaining **12** view modules inside [`src/views/`](..
 - **`EarthIntelView.tsx`**: drives `POST /v1/datasets/real/ingest` (Terrarium PNG DEM + OSM vectors + Open-Meteo), displays live NASA FIRMS connector probes via `GET /v1/earth-intel/:runId`, and toggles Google Maps vs Leaflet in `RealGeoMap`.
 - **`DatasetsView.tsx`**: executes `POST /v1/datasets/inspect`, `POST /v1/datasets/antigravity/clean`, `POST /v1/datasets/cleaned/:cleanedId/apply`, and `POST /v1/datasets/nasa/sync`.
 - **`PredictionsView.tsx`**: surfaces `ndws_spread_models_v1.json`, `unknown_data_classifier_v1.json`, and `fwi_ignition_models_v1.json` through `GET /v1/ml/status`, `POST /v1/ml/predict-spread`, and `POST /v1/ml/identify`.
+- **`OptimisationView.tsx`**: displays live `GET /v1/benchmarks/core` multi-seed KPI delta cards (`CORE-BLACKOUT-64X64`, `N=10` seeds, `360m`), Apache ECharts strategy benchmark & `(strategy × reserve)` Pareto scatter, `U1–U6` fleet constraints, one-click dataset switch, L4 Blackout `v4.1` barrier-free A\* summary, and CSV/JSON exports alongside objective weight sliders.
 - **`ComparisonsView.tsx`**: guarantees apples-to-apples comparisons by dispatching identically seeded runs (`POST /v1/scenarios/compare`) and plotting burned area, asset loss, and suppression efficiency via `EChartBox`.
 - **`ProvidersAndAdminViews.tsx`**:
   - `L16:AgentIntelView` — agent task queue + 8 proactive trigger evaluations + threshold policy editor.

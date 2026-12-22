@@ -13,7 +13,8 @@ When sensor networks go dark, packets arrive up to `12` steps late, sources cont
 5. **Double-Nested LOCO-CV 45-feature Meta-Ensemble** with low-variance fixed convex logit pooling (`[0.18, 0.37, 0.30, 0.15]`), eliminating outer-fold overfitting.
 6. **Coherent Particle-Sum Uncertainty & STACI Spatial Conformal Bands** capturing `1.84×–6.91×` wider real spatial area variance missed by independent-cell math.
 7. **Universal Schema-Agnostic Unknown-Dataset Adapter + PSI OOD Guardrail** ingesting arbitrary unseen CSV/JSON/GeoJSON files and safely flagging real NASA/NOAA NDWS chips as `SEVERE_OOD`.
-8. **60-Minute Horizon-Feasible Counterfactual Containment Optimizer** saving **`+8.13 ha`** on average over naive dispatch across all 15 scenario×cutoff plans (up to **`+27.09 ha`**).
+8. **60-Minute Barrier-Free A\* Counterfactual Containment Optimizer (`v4.1`)** winning **`15/15`** plans vs `NAIVE_THERMAL` (**`13.925 ha` vs `5.059 ha`, `+8.866 ha`, `2.75×` better**, all routes rock-free & `within60mHorizon: true`).
+9. **Core Multi-Seed Benchmark (`CORE-BLACKOUT-64X64`, `N=10` seeds, `360m`)**: upgraded **`OPTIMISED_L3`** beats `NO_INTERVENTION` (`-28.48%` burned, **`10/10` wins**, `-54.72%` exposure), `GREEDY_NEAREST` (`-18.29%` burned, **`10/10` wins**, **`-1.06%` travel**, `-53.40%` exposure, `J: 771.97 vs 863.46`), AND `PRIORITY_WEIGHTED_L2` (`388.3 vs 402.0 ha`, `39.54 vs 40.82 km`, `0.48 vs 0.58` exp, `J: 771.97 vs 794.45`). Mid-flight `180°` Wind-Shift + `U1` failure (`N=5`): **`+0.67%`** avg burned reduction (`5/5` invariants PASS).
 
 ## 2. Headline Verified Results (`CAL01` Double-Nested LOCO-CV)
 

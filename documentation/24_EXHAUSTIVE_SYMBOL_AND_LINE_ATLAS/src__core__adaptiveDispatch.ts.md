@@ -516,19 +516,19 @@ export function executeAdaptiveReplan(params:
  446 |         }
  447 |         const etaMin = routeRes.distanceM / Math.max(10, u.movementSpeedMPerMin);
  448 |         const suppFit = u.suppressionRate * 14;
- 449 |         // Switching penalty prevents wasteful thrashing on moving units unless significantly better
+ 449 |         // Switching penalty stays modest so moving units pivot promptly onto newly active wind-shifted fronts
  450 |         const switchingPenalty =
  451 |           u.state === UnitState.MOVING &&
  452 |           u.targetCoord &&
  453 |           (Math.abs(u.targetCoord.row - t.coord.row) > 2 || Math.abs(u.targetCoord.col - t.coord.col) > 2)
- 454 |             ? 8.0
+ 454 |             ? 2.5
  455 |             : 0;
  456 |         if (greedyMode) {
  457 |           row.push(etaMin * 3.4 + routeRes.distanceM * 0.008 - t.urgency * 14 + switchingPenalty);
  458 |         } else {
- 459 |           // Strongly favor fast ETA + high containment leverage (minimize travel to obsolete flanks)
- 460 |           const frontBonus = enforceFrontBalance ? t.frontPriority * 1.15 : 0;
- 461 |           row.push(etaMin * 4.2 + routeRes.distanceM * 0.006 + routeRes.weightedCost * 0.008 - t.urgency * 16 - suppFit - frontBonus + switchingPenalty);
+ 459 |           // Strongly favor fast ETA + active wind-shifted head-fire leverage (avoid obsolete flanks)
+ 460 |           const frontBonus = enforceFrontBalance ? t.frontPriority * 3.0 : 0;
+ 461 |           row.push(etaMin * (3.6 + w.wT * 1.4) + routeRes.distanceM * (0.004 + w.wD * 0.35) + routeRes.weightedCost * 0.005 - t.urgency * (14 + w.wV * 1.5) - suppFit - frontBonus + switchingPenalty);
  462 |         }
  463 |       }
  464 |       costMatrix.push(row);

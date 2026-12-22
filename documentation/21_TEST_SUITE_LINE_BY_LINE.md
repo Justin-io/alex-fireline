@@ -1,4 +1,4 @@
-# 21 — Test Suite Catalog (All 12 Files, 60 Tests)
+# 21 — Test Suite Catalog (All 13 Files, 63 Tests)
 
 Executed via `npm test` (`tsx --test` runner declared in [`package.json`](../package.json)):
 
@@ -7,9 +7,9 @@ npm test
 ```
 
 > [!NOTE]
-> **Verified Passing Run**: `npm run lint` (`tsc --noEmit`: `0` errors), full `npm test` (**`60/60` PASS**, `0` fail, `0` skipped, `59.27s`), and `npm run build` (`vite build`: `1.18s`).
+> **Verified Passing Run**: `npm run lint` (`tsc --noEmit`: `0` errors), full `npm test` (**`63/63` PASS**, `0` fail, `0` skipped — run post-upgrade next), and `npm run build` (`vite build`).
 
-## 1. Suite Inventory (`60` Tests Across `12` Files)
+## 1. Suite Inventory (`63` Tests Across `13` Files)
 
 | # | Test File | LOC | Tests | Atlas |
 |---:|---|---:|---:|---|
@@ -21,10 +21,11 @@ npm test
 | 6 | [`src/core/blackoutEngine.test.ts`](../src/core/blackoutEngine.test.ts) | 148 | 4 | [`src__core__blackoutEngine.test.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/src__core__blackoutEngine.test.ts.md) |
 | 7 | [`src/core/universalBlackoutAdapter.test.ts`](../src/core/universalBlackoutAdapter.test.ts) | 91 | 4 | [`src__core__universalBlackoutAdapter.test.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/src__core__universalBlackoutAdapter.test.ts.md) |
 | 8 | [`src/core/fluidSolver.test.ts`](../src/core/fluidSolver.test.ts) | 126 | 4 | [`src__core__fluidSolver.test.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/src__core__fluidSolver.test.ts.md) |
-| 9 | [`src/core/mlEngine.test.ts`](../src/core/mlEngine.test.ts) | 50 | 3 | [`src__core__mlEngine.test.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/src__core__mlEngine.test.ts.md) |
-| 10 | [`src/core/realGeo.test.ts`](../src/core/realGeo.test.ts) | 97 | 3 | [`src__core__realGeo.test.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/src__core__realGeo.test.ts.md) |
-| 11 | [`src/core/systemGuide.test.ts`](../src/core/systemGuide.test.ts) | 109 | 3 | [`src__core__systemGuide.test.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/src__core__systemGuide.test.ts.md) |
-| 12 | [`src/core/proactiveIntel.test.ts`](../src/core/proactiveIntel.test.ts) | 119 | 2 | [`src__core__proactiveIntel.test.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/src__core__proactiveIntel.test.ts.md) |
+| 9 | [`src/core/coreUpgrade.test.ts`](../src/core/coreUpgrade.test.ts) | 89 | 3 | [`src__core__coreUpgrade.test.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/src__core__coreUpgrade.test.ts.md) |
+| 10 | [`src/core/mlEngine.test.ts`](../src/core/mlEngine.test.ts) | 50 | 3 | [`src__core__mlEngine.test.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/src__core__mlEngine.test.ts.md) |
+| 11 | [`src/core/realGeo.test.ts`](../src/core/realGeo.test.ts) | 97 | 3 | [`src__core__realGeo.test.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/src__core__realGeo.test.ts.md) |
+| 12 | [`src/core/systemGuide.test.ts`](../src/core/systemGuide.test.ts) | 109 | 3 | [`src__core__systemGuide.test.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/src__core__systemGuide.test.ts.md) |
+| 13 | [`src/core/proactiveIntel.test.ts`](../src/core/proactiveIntel.test.ts) | 119 | 2 | [`src__core__proactiveIntel.test.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/src__core__proactiveIntel.test.ts.md) |
 
 ## 2. Exact Test Cases (Line-by-Line)
 
@@ -111,3 +112,8 @@ npm test
 ### 2.12 `src/core/proactiveIntel.test.ts` (2)
 - `L16`: evaluateProactiveIntelligence evaluates all 8 triggers and respects wrap-around wind shifts
 - `L80`: evaluateProactiveIntelligence flips trigger states when policy thresholds tighten
+
+### 2.13 `src/core/coreUpgrade.test.ts` (3)
+- `L8`: CORE-BLACKOUT-64X64 loads cleaned mandatory core_reference dataset with zero NaNs and exact U1-U6 constraints
+- `L38`: Blackout v4.1 containment plans enforce barrier-free A* routing, 60m horizon, and beat naive baseline
+- `L66`: Core multi-seed benchmark artifact is finite and index.html has zero remote font fetches

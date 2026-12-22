@@ -2,7 +2,7 @@
 
 **Project**: `ALEX × FIRELINE` — Deterministic Wildfire Simulation, Multi-Source Blackout Intelligence & Offline Decision-Support Console
 **Repository Root**: `alex-x-fireline` (repo root)
-**Codebase Scale**: **76 source/test/script files** (`43,431` TS/TSX LOC + `6,804` Python LOC = **`50,235` LOC** + `523` CSS LOC + `2,267` config/root doc lines), **72 Express HTTP routes**, **7 versioned JSON ML model artifacts** (`1.5 MB`), **60 automated unit/integration tests**.
+**Codebase Scale**: **79 source/test/script files** (`44,258` TS/TSX/MJS LOC + `7,272` Python LOC = **`51,530` LOC** + `523` CSS LOC + `2,267` config/root doc lines), **74 Express HTTP routes**, **7 versioned JSON ML model artifacts**, **63 automated unit/integration tests**.
 **Line-by-Line Source Mirror**: [`./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/README.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/README.md)
 
 ---

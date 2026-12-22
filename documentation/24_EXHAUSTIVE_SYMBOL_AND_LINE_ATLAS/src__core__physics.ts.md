@@ -1,7 +1,7 @@
 # Line-by-Line Atlas: `src/core/physics.ts`
 
 - **File**: [`src/core/physics.ts`](../../src/core/physics.ts)
-- **Total Lines**: `1727`
+- **Total Lines**: `1778`
 - **Imports**: `5` · **Types/Interfaces/Enums**: `1` · **Functions/Classes/Components**: `23` · **Constants**: `3`
 
 
@@ -188,7 +188,7 @@ export function stepSimulationTick(
 - **Comment**: Execute exactly one 10-minute deterministic simulation tick
 - **Calls**: `Float32Array`, `Uint8Array`, `buildSnapshot`, `cellIndex`, `clamp`, `classifyCrownFireRegime`, `computeDirectionalRosMPerMin`, `computeDynamicCellMoisture`, `cooling`, `coordinateTacticalUnits`, `getEffectiveWind`, `getEffectiveWindFromEnv`, `inBounds`, `isValidFireTransition`, `layer`, `max`, `min`, `perturbation`, `pow`, `push`, `response`, `rng`, `round`, `sampleSpottingEvents`
 
-### function `coordinateTacticalUnits` (`L1289–L1564`, 276 lines)
+### function `coordinateTacticalUnits` (`L1289–L1615`, 327 lines)
 ```ts
 function coordinateTacticalUnits(
   dataset: DatasetVersion,
@@ -197,9 +197,9 @@ function coordinateTacticalUnits(
   dt: number,
 )
 ```
-- **Calls**: `abs`, `add`, `cell`, `cellIndex`, `cells`, `clamp`, `collectFireFrontCells`, `fill`, `filter`, `findRouteAStar`, `first`, `get`, `has`, `hypot`, `inBounds`, `matrix`, `max`, `min`, `padStart`, `pass`, `policy`, `push`, `round`, `round2`
+- **Calls**: `abs`, `add`, `cell`, `cellIndex`, `cells`, `clamp`, `collectFireFrontCells`, `computeDownwindLeverage`, `cos`, `fill`, `filter`, `findRouteAStar`, `first`, `get`, `getEffectiveWind`, `getEffectiveWindFromEnv`, `has`, `hypot`, `inBounds`, `matrix`, `max`, `min`, `padStart`, `pass`
 
-### export function `computeRunMetrics` (`L1566–L1616`, 51 lines)
+### export function `computeRunMetrics` (`L1617–L1667`, 51 lines)
 ```ts
 export function computeRunMetrics(
   runId: string,
@@ -211,20 +211,20 @@ export function computeRunMetrics(
 ```
 - **Calls**: `max`, `reduce`, `round`, `round2`
 
-### export function `executeFullSimulation` (`L1619–L1624`, 6 lines)
+### export function `executeFullSimulation` (`L1670–L1675`, 6 lines)
 ```ts
 export function executeFullSimulation(params:
 ```
 - **Comment**: Run a complete deterministic simulation synchronously (for comparison & tests)
 - **Calls**: *(none)*
 
-### export function `compareScenariosFairly` (`L1673–L1677`, 5 lines)
+### export function `compareScenariosFairly` (`L1724–L1728`, 5 lines)
 ```ts
 export function compareScenariosFairly(params:
 ```
 - **Calls**: *(none)*
 
-### export function `getDistanceBetweenCoordsM` (`L1724–L1726`, 3 lines)
+### export function `getDistanceBetweenCoordsM` (`L1775–L1777`, 3 lines)
 ```ts
 export function getDistanceBetweenCoordsM(a: GridCoord, b: GridCoord): number
 ```
@@ -1564,399 +1564,450 @@ export function getDistanceBetweenCoordsM(a: GridCoord, b: GridCoord): number
 1330 |   ).length;
 1331 |   const dispatchBudget = Math.max(0, maxActiveDispatch - currentlyActive);
 1332 | 
-1333 |   const candidatesToAssign = idleUnits.slice(0, dispatchBudget);
-1334 | 
-1335 |   if (candidatesToAssign.length > 0 && burningNow.length > 0) {
-1336 |     // Select top candidate fire-front cells (deduplicated spatially for spread coverage)
-1337 |     const sortedTargets = [...burningNow].sort((a, b) =>
-1338 |       scenario.strategyId === "GREEDY_NEAREST"
-1339 |         ? b.intensity - a.intensity
-1340 |         : b.urgency - a.urgency,
-1341 |     );
-1342 |     const chosenTargets: typeof burningNow = [];
-1343 |     for (const t of sortedTargets) {
-1344 |       const tooClose = chosenTargets.some(
-1345 |         (c) => Math.hypot(c.coord.row - t.coord.row, c.coord.col - t.coord.col) < 2.2,
-1346 |       );
-1347 |       if (!tooClose || chosenTargets.length < candidatesToAssign.length) {
-1348 |         chosenTargets.push(t);
-1349 |       }
-1350 |       if (chosenTargets.length >= Math.min(10, Math.max(candidatesToAssign.length * 2, 6))) break;
-1351 |     }
-1352 | 
-1353 |     // Build cost matrix (units x targets)
-1354 |     const wD = scenario.objectiveWeights.wD * 120;
-1355 |     const costMatrix: number[][] = [];
-1356 |     const routeCache = new Map<string, ReturnType<typeof findRouteAStar>>();
-1357 | 
-1358 |     for (let ui = 0; ui < candidatesToAssign.length; ui++) {
-1359 |       const unit = candidatesToAssign[ui];
-1360 |       const rowCosts: number[] = [];
-1361 |       for (let ti = 0; ti < chosenTargets.length; ti++) {
-1362 |         const tgt = chosenTargets[ti];
-1363 |         const routeRes = findRouteAStar(
-1364 |           dataset,
-1365 |           unit.position,
-1366 |           tgt.coord,
-1367 |           unit.movementProfile,
-1368 |           avoidBurningSet,
-1369 |         );
-1370 |         routeCache.set(`${ui}:${ti}`, routeRes);
-1371 |         if (!routeRes.reachable) {
-1372 |           rowCosts.push(Infinity);
-1373 |           continue;
-1374 |         }
-1375 |         const etaMin = routeRes.distanceM / Math.max(10, unit.movementSpeedMPerMin);
-1376 |         if (scenario.strategyId === "GREEDY_NEAREST") {
-1377 |           rowCosts.push(routeRes.distanceM);
-1378 |         } else if (scenario.strategyId === "PRIORITY_WEIGHTED_L2") {
-1379 |           rowCosts.push(etaMin * 3.5 + routeRes.distanceM * 0.004 * wD - tgt.urgency * 14);
-1380 |         } else {
-1381 |           // L3 Optimised objective-informed assignment cost
-1382 |           const suppFit = unit.suppressionRate * 10;
-1383 |           rowCosts.push(etaMin * 2.8 + routeRes.weightedCost * 0.015 - tgt.urgency * 22 - suppFit);
-1384 |         }
-1385 |       }
-1386 |       costMatrix.push(rowCosts);
-1387 |     }
-1388 | 
-1389 |     let matchedTargetIdx: number[];
-1390 |     if (scenario.strategyId === "OPTIMISED_L3") {
-1391 |       matchedTargetIdx = solveMinimumCostMatching(costMatrix);
-1392 |     } else {
-1393 |       // Greedy selection (L1 nearest or L2 priority-weighted)
-1394 |       const usedTargets = new Set<number>();
-1395 |       matchedTargetIdx = new Array(candidatesToAssign.length).fill(-1);
-1396 |       for (let ui = 0; ui < candidatesToAssign.length; ui++) {
-1397 |         let bestT = -1;
-1398 |         let bestC = Infinity;
-1399 |         for (let ti = 0; ti < chosenTargets.length; ti++) {
-1400 |           if (usedTargets.has(ti)) continue;
-1401 |           if (costMatrix[ui][ti] < bestC) {
-1402 |             bestC = costMatrix[ui][ti];
-1403 |             bestT = ti;
-1404 |           }
-1405 |         }
-1406 |         if (bestT !== -1) {
-1407 |           usedTargets.add(bestT);
-1408 |           matchedTargetIdx[ui] = bestT;
-1409 |         }
-1410 |       }
-1411 |     }
-1412 | 
-1413 |     for (let ui = 0; ui < candidatesToAssign.length; ui++) {
-1414 |       const ti = matchedTargetIdx[ui];
-1415 |       if (ti === -1) continue;
-1416 |       const unit = candidatesToAssign[ui];
-1417 |       const tgt = chosenTargets[ti];
-1418 |       const routeRes = routeCache.get(`${ui}:${ti}`);
-1419 |       if (!routeRes || !routeRes.reachable) continue;
-1420 | 
-1421 |       internal.assignmentSeq += 1;
-1422 |       const assignmentId = `ASN-${String(internal.assignmentSeq).padStart(4, "0")}`;
-1423 |       const etaMin = round2(routeRes.distanceM / Math.max(10, unit.movementSpeedMPerMin));
-1424 |       const reason =
-1425 |         scenario.strategyId === "GREEDY_NEAREST"
-1426 |           ? `Nearest burning cell (${Math.round(routeRes.distanceM)} m route)`
-1427 |           : `Urgency ${tgt.urgency.toFixed(2)}, ETA ${etaMin.toFixed(1)} min, cost ${costMatrix[ui][ti].toFixed(1)}`;
-1428 | 
-1429 |       unit.currentAssignmentId = assignmentId;
-1430 |       unit.targetCoord = { ...tgt.coord };
-1431 |       unit.route = routeRes.route;
-1432 |       unit.routeIndex = 0;
-1433 | 
-1434 |       internal.assignments.push({
-1435 |         assignmentId,
-1436 |         tick: internal.tick,
-1437 |         simulatedMinutes: internal.simulatedMinutes,
-1438 |         unitId: unit.unitId,
-1439 |         target: { ...tgt.coord },
-1440 |         urgencyScore: tgt.urgency,
-1441 |         estimatedArrivalMin: etaMin,
-1442 |         routeDistanceM: routeRes.distanceM,
-1443 |         costMatrixScore: round2(costMatrix[ui][ti]),
-1444 |         strategyId: scenario.strategyId,
-1445 |         reason,
-1446 |       });
-1447 | 
-1448 |       transitionUnitState(internal, unit, UnitState.ASSIGNED, reason);
-1449 |     }
-1450 |   }
-1451 | 
-1452 |   // Simulate movement and suppression for each unit (hard guard: failed/unavailable units never act)
-1453 |   for (const unit of internal.units) {
-1454 |     if (unit.failed || unit.state === UnitState.UNAVAILABLE) continue;
-1455 |     if (unit.state === UnitState.ASSIGNED) {
-1456 |       transitionUnitState(internal, unit, UnitState.MOVING, "En route to assigned target");
-1457 |     }
-1458 | 
-1459 |     if (unit.state === UnitState.MOVING) {
-1460 |       unit.activeMinutes += dt;
-1461 |       const maxMoveM = unit.movementSpeedMPerMin * dt;
-1462 |       let movedM = 0;
-1463 |       let arrived = false;
-1464 | 
-1465 |       while (unit.routeIndex + 1 < unit.route.length) {
-1466 |         const curr = unit.route[unit.routeIndex];
-1467 |         const next = unit.route[unit.routeIndex + 1];
-1468 |         const dr = Math.abs(next.row - curr.row);
-1469 |         const dc = Math.abs(next.col - curr.col);
-1470 |         const stepDistM = dr > 0 && dc > 0 ? DIAGONAL_DIST_M : 100;
-1471 |         if (movedM + stepDistM <= maxMoveM || movedM === 0) {
-1472 |           movedM += stepDistM;
-1473 |           unit.routeIndex++;
-1474 |           unit.position = { ...next };
-1475 |         } else {
-1476 |           break;
-1477 |         }
-1478 |       }
+1333 |   // In OPTIMISED_L3, sort eligible idle units by distance to the active fire centroid so nearest
+1334 |   // crews respond immediately and the farthest unit is held in reserve (instead of holding U6!).
+1335 |   let orderedIdleUnits = idleUnits;
+1336 |   if (scenario.strategyId === "OPTIMISED_L3" && idleUnits.length > 1 && burningNow.length > 0) {
+1337 |     let sumR = 0;
+1338 |     let sumC = 0;
+1339 |     for (const f of burningNow) {
+1340 |       sumR += f.coord.row;
+1341 |       sumC += f.coord.col;
+1342 |     }
+1343 |     const cR = sumR / burningNow.length;
+1344 |     const cC = sumC / burningNow.length;
+1345 |     orderedIdleUnits = [...idleUnits].sort(
+1346 |       (a, b) => Math.hypot(a.position.row - cR, a.position.col - cC) - Math.hypot(b.position.row - cR, b.position.col - cC),
+1347 |     );
+1348 |   }
+1349 |   const candidatesToAssign = orderedIdleUnits.slice(0, dispatchBudget);
+1350 | 
+1351 |   // Geographic wind-toward unit vector for downwind head-fire leverage in L3.
+1352 |   const activeWind = internal.runtimeEnvironment
+1353 |     ? getEffectiveWindFromEnv(internal.runtimeEnvironment, internal.simulatedMinutes)
+1354 |     : getEffectiveWind(scenario, internal.simulatedMinutes);
+1355 |   const windRad = (activeWind.fromDeg * Math.PI) / 180;
+1356 |   const windTowardX = -Math.sin(windRad); // +col = East
+1357 |   const windTowardY = -Math.cos(windRad); // +row = North
+1358 |   const computeDownwindLeverage = (coord: GridCoord): number => {
+1359 |     let lev = 0;
+1360 |     for (const n of NEIGHBOURS_8) {
+1361 |       const nr = coord.row + n.dr;
+1362 |       const nc = coord.col + n.dc;
+1363 |       if (!inBounds(nr, nc)) continue;
+1364 |       const nIdx = cellIndex(nr, nc);
+1365 |       if (internal.fireStates[nIdx] !== FIRE_STATE_TO_CODE.UNBURNED || dataset.burnableMask[nIdx] !== 1) continue;
+1366 |       const mag = Math.hypot(n.dc, n.dr);
+1367 |       const align = Math.max(0, (n.dc / mag) * windTowardX + (n.dr / mag) * windTowardY);
+1368 |       lev += dataset.fuelLoad[nIdx] * (0.2 + 1.4 * align);
+1369 |     }
+1370 |     return lev;
+1371 |   };
+1372 | 
+1373 |   if (candidatesToAssign.length > 0 && burningNow.length > 0) {
+1374 |     // Select top candidate fire-front cells (L3 blends urgency with downwind head-fire leverage).
+1375 |     const sortedTargets = [...burningNow].sort((a, b) => {
+1376 |       if (scenario.strategyId === "GREEDY_NEAREST") return b.intensity - a.intensity;
+1377 |       if (scenario.strategyId === "OPTIMISED_L3") {
+1378 |         const scoreA = a.urgency + scenario.objectiveWeights.wA * computeDownwindLeverage(a.coord) * 0.45;
+1379 |         const scoreB = b.urgency + scenario.objectiveWeights.wA * computeDownwindLeverage(b.coord) * 0.45;
+1380 |         return scoreB - scoreA;
+1381 |       }
+1382 |       return b.urgency - a.urgency;
+1383 |     });
+1384 |     const chosenTargets: typeof burningNow = [];
+1385 |     for (const t of sortedTargets) {
+1386 |       const tooClose = chosenTargets.some(
+1387 |         (c) => Math.hypot(c.coord.row - t.coord.row, c.coord.col - t.coord.col) < 2.2,
+1388 |       );
+1389 |       if (!tooClose || chosenTargets.length < candidatesToAssign.length) {
+1390 |         chosenTargets.push(t);
+1391 |       }
+1392 |       if (chosenTargets.length >= Math.min(10, Math.max(candidatesToAssign.length * 2, 6))) break;
+1393 |     }
+1394 | 
+1395 |     // Build cost matrix (units x targets)
+1396 |     const { wA, wT, wD: rawWd, wV } = scenario.objectiveWeights;
+1397 |     const wD = rawWd * 120;
+1398 |     const costMatrix: number[][] = [];
+1399 |     const routeCache = new Map<string, ReturnType<typeof findRouteAStar>>();
+1400 | 
+1401 |     for (let ui = 0; ui < candidatesToAssign.length; ui++) {
+1402 |       const unit = candidatesToAssign[ui];
+1403 |       const rowCosts: number[] = [];
+1404 |       for (let ti = 0; ti < chosenTargets.length; ti++) {
+1405 |         const tgt = chosenTargets[ti];
+1406 |         const routeRes = findRouteAStar(
+1407 |           dataset,
+1408 |           unit.position,
+1409 |           tgt.coord,
+1410 |           unit.movementProfile,
+1411 |           avoidBurningSet,
+1412 |         );
+1413 |         routeCache.set(`${ui}:${ti}`, routeRes);
+1414 |         if (!routeRes.reachable) {
+1415 |           rowCosts.push(Infinity);
+1416 |           continue;
+1417 |         }
+1418 |         const etaMin = routeRes.distanceM / Math.max(10, unit.movementSpeedMPerMin);
+1419 |         if (scenario.strategyId === "GREEDY_NEAREST") {
+1420 |           rowCosts.push(routeRes.distanceM);
+1421 |         } else if (scenario.strategyId === "PRIORITY_WEIGHTED_L2") {
+1422 |           rowCosts.push(etaMin * 3.5 + routeRes.distanceM * 0.004 * wD - tgt.urgency * 14);
+1423 |         } else {
+1424 |           // L3 Optimised objective-weighted matching: truly honors wA, wT, wD, wV + downwind head-fire leverage.
+1425 |           const suppFit = unit.suppressionRate * 10;
+1426 |           const dwLev = computeDownwindLeverage(tgt.coord);
+1427 |           rowCosts.push(
+1428 |             etaMin * (2.6 + wT * 2.0) +
+1429 |               routeRes.distanceM * (0.002 + rawWd * 0.45) +
+1430 |               routeRes.weightedCost * 0.004 -
+1431 |               tgt.urgency * (10 + wV * 2.8) -
+1432 |               wA * dwLev * 3.2 -
+1433 |               suppFit,
+1434 |           );
+1435 |         }
+1436 |       }
+1437 |       costMatrix.push(rowCosts);
+1438 |     }
+1439 | 
+1440 |     let matchedTargetIdx: number[];
+1441 |     if (scenario.strategyId === "OPTIMISED_L3") {
+1442 |       matchedTargetIdx = solveMinimumCostMatching(costMatrix);
+1443 |     } else {
+1444 |       // Greedy selection (L1 nearest or L2 priority-weighted)
+1445 |       const usedTargets = new Set<number>();
+1446 |       matchedTargetIdx = new Array(candidatesToAssign.length).fill(-1);
+1447 |       for (let ui = 0; ui < candidatesToAssign.length; ui++) {
+1448 |         let bestT = -1;
+1449 |         let bestC = Infinity;
+1450 |         for (let ti = 0; ti < chosenTargets.length; ti++) {
+1451 |           if (usedTargets.has(ti)) continue;
+1452 |           if (costMatrix[ui][ti] < bestC) {
+1453 |             bestC = costMatrix[ui][ti];
+1454 |             bestT = ti;
+1455 |           }
+1456 |         }
+1457 |         if (bestT !== -1) {
+1458 |           usedTargets.add(bestT);
+1459 |           matchedTargetIdx[ui] = bestT;
+1460 |         }
+1461 |       }
+1462 |     }
+1463 | 
+1464 |     for (let ui = 0; ui < candidatesToAssign.length; ui++) {
+1465 |       const ti = matchedTargetIdx[ui];
+1466 |       if (ti === -1) continue;
+1467 |       const unit = candidatesToAssign[ui];
+1468 |       const tgt = chosenTargets[ti];
+1469 |       const routeRes = routeCache.get(`${ui}:${ti}`);
+1470 |       if (!routeRes || !routeRes.reachable) continue;
+1471 | 
+1472 |       internal.assignmentSeq += 1;
+1473 |       const assignmentId = `ASN-${String(internal.assignmentSeq).padStart(4, "0")}`;
+1474 |       const etaMin = round2(routeRes.distanceM / Math.max(10, unit.movementSpeedMPerMin));
+1475 |       const reason =
+1476 |         scenario.strategyId === "GREEDY_NEAREST"
+1477 |           ? `Nearest burning cell (${Math.round(routeRes.distanceM)} m route)`
+1478 |           : `Urgency ${tgt.urgency.toFixed(2)}, ETA ${etaMin.toFixed(1)} min, cost ${costMatrix[ui][ti].toFixed(1)}`;
 1479 | 
-1480 |       if (unit.routeIndex >= unit.route.length - 1) {
-1481 |         arrived = true;
-1482 |       }
-1483 |       unit.totalTravelM = round2(unit.totalTravelM + movedM);
+1480 |       unit.currentAssignmentId = assignmentId;
+1481 |       unit.targetCoord = { ...tgt.coord };
+1482 |       unit.route = routeRes.route;
+1483 |       unit.routeIndex = 0;
 1484 | 
-1485 |       if (arrived) {
-1486 |         transitionUnitState(internal, unit, UnitState.SUPPRESSING, "Arrived at fire front; applying suppression");
-1487 |       }
-1488 |     }
-1489 | 
-1490 |     if (unit.state === UnitState.SUPPRESSING) {
-1491 |       unit.activeMinutes += dt;
-1492 |       const center = unit.position;
-1493 |       const radius = unit.movementProfile === "AERIAL" ? 2 : 1;
-1494 |       const resourceCost = Math.min(unit.remainingCapacity, unit.suppressionRate * 16);
-1495 | 
-1496 |       if (resourceCost <= 0.1) {
-1497 |         unit.currentAssignmentId = null;
-1498 |         unit.targetCoord = null;
-1499 |         unit.route = [];
-1500 |         transitionUnitState(internal, unit, UnitState.UNAVAILABLE, "Resource capacity exhausted");
-1501 |         continue;
-1502 |       }
-1503 | 
-1504 |       let suppressedAny = false;
-1505 |       for (let dr = -radius; dr <= radius; dr++) {
-1506 |         for (let dc = -radius; dc <= radius; dc++) {
-1507 |           const rr = center.row + dr;
-1508 |           const cc = center.col + dc;
-1509 |           if (!inBounds(rr, cc)) continue;
-1510 |           const dist = Math.hypot(dr, dc);
-1511 |           if (dist > radius + 0.1) continue;
-1512 |           const idx = cellIndex(rr, cc);
-1513 |           if (dataset.burnableMask[idx] !== 1) continue;
-1514 | 
-1515 |           const st = internal.fireStates[idx];
-1516 |           if (
-1517 |             st === FIRE_STATE_TO_CODE.BURNING ||
-1518 |             st === FIRE_STATE_TO_CODE.IGNITED ||
-1519 |             st === FIRE_STATE_TO_CODE.UNBURNED
-1520 |           ) {
-1521 |             const eff = unit.suppressionRate * (1 - dist / (radius + 1.4));
-1522 |             const prev = internal.suppressionEffect[idx];
-1523 |             internal.suppressionEffect[idx] = clamp(prev + eff, 0, 0.96);
-1524 |             if (unit.movementProfile === "AERIAL") {
-1525 |               internal.retardantLevel[idx] = clamp(internal.retardantLevel[idx] + eff * 1.15, 0, 1.0);
-1526 |             } else {
-1527 |               internal.retardantLevel[idx] = clamp(internal.retardantLevel[idx] + eff * 0.3, 0, 0.65);
-1528 |             }
-1529 |             if (st === FIRE_STATE_TO_CODE.BURNING || st === FIRE_STATE_TO_CODE.IGNITED) {
-1530 |               internal.intensities[idx] *= 1 - eff * 0.65;
-1531 |               if (internal.suppressionEffect[idx] >= 0.88) {
-1532 |                 internal.fireStates[idx] = FIRE_STATE_TO_CODE.BURNED;
-1533 |                 internal.intensities[idx] = 0;
-1534 |                 internal.crownState[idx] = CROWN_STATE.NONE;
-1535 |                 internal.smolderHeat[idx] = 0.25;
-1536 |               }
-1537 |             }
-1538 |             if (internal.suppressionEffect[idx] > prev + 0.01) {
-1539 |               suppressedAny = true;
-1540 |               unit.cellsSuppressed++;
-1541 |             }
-1542 |           }
-1543 |         }
-1544 |       }
-1545 | 
-1546 |       unit.remainingCapacity = Math.max(0, round2(unit.remainingCapacity - resourceCost));
-1547 |       internal.totalResourceConsumed = round2(internal.totalResourceConsumed + resourceCost);
-1548 | 
-1549 |       // Move to cooldown after completing suppression pass (or if zone controlled)
-1550 |       unit.currentAssignmentId = null;
-1551 |       unit.targetCoord = null;
-1552 |       unit.route = [];
-1553 |       unit.cooldownRemainingMin = unit.cooldownPolicyMin;
-1554 |       transitionUnitState(
-1555 |         internal,
-1556 |         unit,
-1557 |         unit.remainingCapacity <= 0.5 ? UnitState.UNAVAILABLE : UnitState.COOLDOWN,
-1558 |         suppressedAny
-1559 |           ? `Suppression pass complete; entering ${unit.cooldownPolicyMin} min cooldown`
-1560 |           : `Zone stabilised; entering ${unit.cooldownPolicyMin} min cooldown`,
-1561 |       );
-1562 |     }
-1563 |   }
-1564 | }
+1485 |       internal.assignments.push({
+1486 |         assignmentId,
+1487 |         tick: internal.tick,
+1488 |         simulatedMinutes: internal.simulatedMinutes,
+1489 |         unitId: unit.unitId,
+1490 |         target: { ...tgt.coord },
+1491 |         urgencyScore: tgt.urgency,
+1492 |         estimatedArrivalMin: etaMin,
+1493 |         routeDistanceM: routeRes.distanceM,
+1494 |         costMatrixScore: round2(costMatrix[ui][ti]),
+1495 |         strategyId: scenario.strategyId,
+1496 |         reason,
+1497 |       });
+1498 | 
+1499 |       transitionUnitState(internal, unit, UnitState.ASSIGNED, reason);
+1500 |     }
+1501 |   }
+1502 | 
+1503 |   // Simulate movement and suppression for each unit (hard guard: failed/unavailable units never act)
+1504 |   for (const unit of internal.units) {
+1505 |     if (unit.failed || unit.state === UnitState.UNAVAILABLE) continue;
+1506 |     if (unit.state === UnitState.ASSIGNED) {
+1507 |       transitionUnitState(internal, unit, UnitState.MOVING, "En route to assigned target");
+1508 |     }
+1509 | 
+1510 |     if (unit.state === UnitState.MOVING) {
+1511 |       unit.activeMinutes += dt;
+1512 |       const maxMoveM = unit.movementSpeedMPerMin * dt;
+1513 |       let movedM = 0;
+1514 |       let arrived = false;
+1515 | 
+1516 |       while (unit.routeIndex + 1 < unit.route.length) {
+1517 |         const curr = unit.route[unit.routeIndex];
+1518 |         const next = unit.route[unit.routeIndex + 1];
+1519 |         const dr = Math.abs(next.row - curr.row);
+1520 |         const dc = Math.abs(next.col - curr.col);
+1521 |         const stepDistM = dr > 0 && dc > 0 ? DIAGONAL_DIST_M : 100;
+1522 |         if (movedM + stepDistM <= maxMoveM || movedM === 0) {
+1523 |           movedM += stepDistM;
+1524 |           unit.routeIndex++;
+1525 |           unit.position = { ...next };
+1526 |         } else {
+1527 |           break;
+1528 |         }
+1529 |       }
+1530 | 
+1531 |       if (unit.routeIndex >= unit.route.length - 1) {
+1532 |         arrived = true;
+1533 |       }
+1534 |       unit.totalTravelM = round2(unit.totalTravelM + movedM);
+1535 | 
+1536 |       if (arrived) {
+1537 |         transitionUnitState(internal, unit, UnitState.SUPPRESSING, "Arrived at fire front; applying suppression");
+1538 |       }
+1539 |     }
+1540 | 
+1541 |     if (unit.state === UnitState.SUPPRESSING) {
+1542 |       unit.activeMinutes += dt;
+1543 |       const center = unit.position;
+1544 |       const radius = unit.movementProfile === "AERIAL" ? 2 : 1;
+1545 |       const resourceCost = Math.min(unit.remainingCapacity, unit.suppressionRate * 16);
+1546 | 
+1547 |       if (resourceCost <= 0.1) {
+1548 |         unit.currentAssignmentId = null;
+1549 |         unit.targetCoord = null;
+1550 |         unit.route = [];
+1551 |         transitionUnitState(internal, unit, UnitState.UNAVAILABLE, "Resource capacity exhausted");
+1552 |         continue;
+1553 |       }
+1554 | 
+1555 |       let suppressedAny = false;
+1556 |       for (let dr = -radius; dr <= radius; dr++) {
+1557 |         for (let dc = -radius; dc <= radius; dc++) {
+1558 |           const rr = center.row + dr;
+1559 |           const cc = center.col + dc;
+1560 |           if (!inBounds(rr, cc)) continue;
+1561 |           const dist = Math.hypot(dr, dc);
+1562 |           if (dist > radius + 0.1) continue;
+1563 |           const idx = cellIndex(rr, cc);
+1564 |           if (dataset.burnableMask[idx] !== 1) continue;
 1565 | 
-1566 | export function computeRunMetrics(
-1567 |   runId: string,
-1568 |   scenario: ScenarioConfig,
-1569 |   summaries: TickSnapshotSummary[],
-1570 |   internal: SimulationStateInternal,
-1571 |   wallClockRuntimeMs: number,
-1572 | ): RunMetrics {
-1573 |   const last = summaries[summaries.length - 1];
-1574 |   const totalUnitPossibleMin = Math.max(1, internal.units.length * internal.simulatedMinutes);
-1575 |   const totalActiveMin = internal.units.reduce((acc, u) => acc + u.activeMinutes, 0);
-1576 |   const unitUtilisationPct =
-1577 |     internal.units.length > 0 ? round2((totalActiveMin / totalUnitPossibleMin) * 100) : 0;
-1578 | 
-1579 |   const containmentTickVal =
-1580 |     internal.containmentTimeMin !== null ? internal.containmentTimeMin / 10 : scenario.durationMinutes / 10;
-1581 | 
-1582 |   const w = scenario.objectiveWeights;
-1583 |   const objectiveScoreJ = round2(
-1584 |     w.wA * last.burnedHectares +
-1585 |       w.wT * containmentTickVal +
-1586 |       w.wR * internal.totalResourceConsumed +
-1587 |       w.wD * last.totalTravelM +
-1588 |       w.wV * last.assetExposureScore,
-1589 |   );
-1590 | 
-1591 |   return {
-1592 |     runId,
-1593 |     scenarioId: scenario.scenarioId,
-1594 |     strategyId: scenario.strategyId,
-1595 |     datasetVersionId: scenario.datasetVersionId,
-1596 |     engineVersion: ENGINE_VERSION,
-1597 |     randomSeed: scenario.randomSeed,
-1598 |     configHash: scenario.configHash,
-1599 |     finalTick: last.tick,
-1600 |     simulatedMinutes: last.simulatedMinutes,
-1601 |     burnedCells: last.burnedCells,
-1602 |     burnedHectares: last.burnedHectares,
-1603 |     activeBurningAtEnd: last.burningCells + last.ignitedCells,
-1604 |     peakBurningCells: internal.peakBurningCells,
-1605 |     peakIntensityKwM: Math.round(internal.peakIntensityKwM),
-1606 |     contained: internal.containmentTimeMin !== null,
-1607 |     containmentTimeMin: internal.containmentTimeMin,
-1608 |     totalResourceConsumed: round2(internal.totalResourceConsumed),
-1609 |     totalTravelDistanceM: round2(last.totalTravelM),
-1610 |     unitUtilisationPct,
-1611 |     assetExposureScore: last.assetExposureScore,
-1612 |     objectiveScoreJ,
-1613 |     wallClockRuntimeMs: round2(wallClockRuntimeMs),
-1614 |     avgTickMs: last.tick > 0 ? round2(wallClockRuntimeMs / last.tick) : 0,
-1615 |   };
-1616 | }
-1617 | 
-1618 | // Run a complete deterministic simulation synchronously (for comparison & tests)
-1619 | export function executeFullSimulation(params: {
-1620 |   runId: string;
-1621 |   missionId?: string | null;
-1622 |   dataset: DatasetVersion;
-1623 |   scenario: ScenarioConfig;
-1624 | }): SimulationRun {
-1625 |   const startWall = typeof performance !== "undefined" ? performance.now() : Date.now();
-1626 |   const startedAt = new Date().toISOString();
-1627 | 
-1628 |   const totalTicks = Math.max(1, Math.round(params.scenario.durationMinutes / TICK_MINUTES));
-1629 |   const internal = initSimulationState(params.dataset, params.scenario);
-1630 |   const initialSnapshot = buildSnapshot(params.dataset, params.scenario, internal);
-1631 | 
-1632 |   const snapshots: TickSnapshot[] = [initialSnapshot];
-1633 |   const summaries: TickSnapshotSummary[] = [initialSnapshot.summary];
-1634 | 
-1635 |   for (let t = 0; t < totalTicks; t++) {
-1636 |     const snap = stepSimulationTick(params.dataset, params.scenario, internal);
-1637 |     snapshots.push(snap);
-1638 |     summaries.push(snap.summary);
-1639 |   }
-1640 | 
-1641 |   const endWall = typeof performance !== "undefined" ? performance.now() : Date.now();
-1642 |   const runtimeMs = Math.max(0.1, endWall - startWall);
-1643 |   const metrics = computeRunMetrics(params.runId, params.scenario, summaries, internal, runtimeMs);
-1644 |   const completedAt = new Date().toISOString();
-1645 | 
-1646 |   return {
-1647 |     runId: params.runId,
-1648 |     missionId: params.missionId ?? null,
-1649 |     scenarioId: params.scenario.scenarioId,
-1650 |     scenarioName: params.scenario.name,
-1651 |     datasetVersionId: params.dataset.datasetVersionId,
-1652 |     strategyId: params.scenario.strategyId,
-1653 |     engineVersion: ENGINE_VERSION,
-1654 |     randomSeed: params.scenario.randomSeed,
-1655 |     configHash: params.scenario.configHash,
-1656 |     status: "COMPLETED",
-1657 |     currentTick: totalTicks,
-1658 |     totalTicks,
-1659 |     startedAt,
-1660 |     updatedAt: completedAt,
-1661 |     completedAt,
-1662 |     failureReason: null,
-1663 |     scenario: params.scenario,
-1664 |     metrics,
-1665 |     summaries,
-1666 |     assignments: internal.assignments,
-1667 |     unitHistory: internal.unitHistory,
-1668 |     latestSnapshot: snapshots[snapshots.length - 1],
-1669 |     snapshots,
-1670 |   };
-1671 | }
-1672 | 
-1673 | export function compareScenariosFairly(params: {
-1674 |   dataset: DatasetVersion;
-1675 |   baseScenario: ScenarioConfig;
-1676 |   comparisonId: string;
-1677 | }): { comparison: ScenarioComparisonResult; runs: SimulationRun[] } {
-1678 |   const strategies: Array<{ strategy: DispatchStrategyId; suffix: string; label: string }> = [
-1679 |     { strategy: "NO_INTERVENTION", suffix: "A-NONE", label: `${params.baseScenario.name} — A (No Intervention)` },
-1680 |     { strategy: "GREEDY_NEAREST", suffix: "B-BASIC", label: `${params.baseScenario.name} — B (Basic Dispatch)` },
-1681 |     { strategy: "OPTIMISED_L3", suffix: "C-OPT", label: `${params.baseScenario.name} — C (Optimised L3)` },
-1682 |   ];
-1683 | 
-1684 |   const runs: SimulationRun[] = [];
-1685 |   for (const s of strategies) {
-1686 |     const cfg = cloneScenarioWithStrategy(params.baseScenario, s.strategy, s.suffix, s.label);
-1687 |     const run = executeFullSimulation({
-1688 |       runId: `RUN-${params.comparisonId.slice(-6)}-${s.suffix}`,
-1689 |       dataset: params.dataset,
-1690 |       scenario: cfg,
-1691 |     });
-1692 |     runs.push(run);
-1693 |   }
-1694 | 
-1695 |   const baseArea = runs[0].metrics!.burnedHectares;
-1696 |   const basicArea = runs[1].metrics!.burnedHectares;
-1697 |   const optArea = runs[2].metrics!.burnedHectares;
-1698 | 
-1699 |   const pct = (baseline: number, target: number): number | null => {
-1700 |     if (baseline <= 0) return null;
-1701 |     return round2(((baseline - target) / baseline) * 100);
-1702 |   };
-1703 | 
-1704 |   return {
-1705 |     runs,
-1706 |     comparison: {
-1707 |       comparisonId: params.comparisonId,
-1708 |       createdAt: new Date().toISOString(),
-1709 |       datasetVersionId: params.dataset.datasetVersionId,
-1710 |       baseScenarioId: params.baseScenario.scenarioId,
-1711 |       randomSeed: params.baseScenario.randomSeed,
-1712 |       engineVersion: ENGINE_VERSION,
-1713 |       runs: runs.map((r) => r.metrics!),
-1714 |       baselineBurnedHa: baseArea,
-1715 |       basicBurnReductionPct: pct(baseArea, basicArea),
-1716 |       optimisedBurnReductionPct: pct(baseArea, optArea),
-1717 |       optimisedVsBasicReductionPct: pct(basicArea, optArea),
-1718 |       methodologyNote:
-1719 |         "All three scenarios executed from identical 64×64 dataset version, ignition cells, weather profile, fuel moisture multiplier, and Mulberry32 random seed. Only dispatch strategy differs. Metrics derived strictly from persisted final tick states.",
-1720 |     },
+1566 |           const st = internal.fireStates[idx];
+1567 |           if (
+1568 |             st === FIRE_STATE_TO_CODE.BURNING ||
+1569 |             st === FIRE_STATE_TO_CODE.IGNITED ||
+1570 |             st === FIRE_STATE_TO_CODE.UNBURNED
+1571 |           ) {
+1572 |             const eff = unit.suppressionRate * (1 - dist / (radius + 1.4));
+1573 |             const prev = internal.suppressionEffect[idx];
+1574 |             internal.suppressionEffect[idx] = clamp(prev + eff, 0, 0.96);
+1575 |             if (unit.movementProfile === "AERIAL") {
+1576 |               internal.retardantLevel[idx] = clamp(internal.retardantLevel[idx] + eff * 1.15, 0, 1.0);
+1577 |             } else {
+1578 |               internal.retardantLevel[idx] = clamp(internal.retardantLevel[idx] + eff * 0.3, 0, 0.65);
+1579 |             }
+1580 |             if (st === FIRE_STATE_TO_CODE.BURNING || st === FIRE_STATE_TO_CODE.IGNITED) {
+1581 |               internal.intensities[idx] *= 1 - eff * 0.65;
+1582 |               if (internal.suppressionEffect[idx] >= 0.88) {
+1583 |                 internal.fireStates[idx] = FIRE_STATE_TO_CODE.BURNED;
+1584 |                 internal.intensities[idx] = 0;
+1585 |                 internal.crownState[idx] = CROWN_STATE.NONE;
+1586 |                 internal.smolderHeat[idx] = 0.25;
+1587 |               }
+1588 |             }
+1589 |             if (internal.suppressionEffect[idx] > prev + 0.01) {
+1590 |               suppressedAny = true;
+1591 |               unit.cellsSuppressed++;
+1592 |             }
+1593 |           }
+1594 |         }
+1595 |       }
+1596 | 
+1597 |       unit.remainingCapacity = Math.max(0, round2(unit.remainingCapacity - resourceCost));
+1598 |       internal.totalResourceConsumed = round2(internal.totalResourceConsumed + resourceCost);
+1599 | 
+1600 |       // Move to cooldown after completing suppression pass (or if zone controlled)
+1601 |       unit.currentAssignmentId = null;
+1602 |       unit.targetCoord = null;
+1603 |       unit.route = [];
+1604 |       unit.cooldownRemainingMin = unit.cooldownPolicyMin;
+1605 |       transitionUnitState(
+1606 |         internal,
+1607 |         unit,
+1608 |         unit.remainingCapacity <= 0.5 ? UnitState.UNAVAILABLE : UnitState.COOLDOWN,
+1609 |         suppressedAny
+1610 |           ? `Suppression pass complete; entering ${unit.cooldownPolicyMin} min cooldown`
+1611 |           : `Zone stabilised; entering ${unit.cooldownPolicyMin} min cooldown`,
+1612 |       );
+1613 |     }
+1614 |   }
+1615 | }
+1616 | 
+1617 | export function computeRunMetrics(
+1618 |   runId: string,
+1619 |   scenario: ScenarioConfig,
+1620 |   summaries: TickSnapshotSummary[],
+1621 |   internal: SimulationStateInternal,
+1622 |   wallClockRuntimeMs: number,
+1623 | ): RunMetrics {
+1624 |   const last = summaries[summaries.length - 1];
+1625 |   const totalUnitPossibleMin = Math.max(1, internal.units.length * internal.simulatedMinutes);
+1626 |   const totalActiveMin = internal.units.reduce((acc, u) => acc + u.activeMinutes, 0);
+1627 |   const unitUtilisationPct =
+1628 |     internal.units.length > 0 ? round2((totalActiveMin / totalUnitPossibleMin) * 100) : 0;
+1629 | 
+1630 |   const containmentTickVal =
+1631 |     internal.containmentTimeMin !== null ? internal.containmentTimeMin / 10 : scenario.durationMinutes / 10;
+1632 | 
+1633 |   const w = scenario.objectiveWeights;
+1634 |   const objectiveScoreJ = round2(
+1635 |     w.wA * last.burnedHectares +
+1636 |       w.wT * containmentTickVal +
+1637 |       w.wR * internal.totalResourceConsumed +
+1638 |       w.wD * last.totalTravelM +
+1639 |       w.wV * last.assetExposureScore,
+1640 |   );
+1641 | 
+1642 |   return {
+1643 |     runId,
+1644 |     scenarioId: scenario.scenarioId,
+1645 |     strategyId: scenario.strategyId,
+1646 |     datasetVersionId: scenario.datasetVersionId,
+1647 |     engineVersion: ENGINE_VERSION,
+1648 |     randomSeed: scenario.randomSeed,
+1649 |     configHash: scenario.configHash,
+1650 |     finalTick: last.tick,
+1651 |     simulatedMinutes: last.simulatedMinutes,
+1652 |     burnedCells: last.burnedCells,
+1653 |     burnedHectares: last.burnedHectares,
+1654 |     activeBurningAtEnd: last.burningCells + last.ignitedCells,
+1655 |     peakBurningCells: internal.peakBurningCells,
+1656 |     peakIntensityKwM: Math.round(internal.peakIntensityKwM),
+1657 |     contained: internal.containmentTimeMin !== null,
+1658 |     containmentTimeMin: internal.containmentTimeMin,
+1659 |     totalResourceConsumed: round2(internal.totalResourceConsumed),
+1660 |     totalTravelDistanceM: round2(last.totalTravelM),
+1661 |     unitUtilisationPct,
+1662 |     assetExposureScore: last.assetExposureScore,
+1663 |     objectiveScoreJ,
+1664 |     wallClockRuntimeMs: round2(wallClockRuntimeMs),
+1665 |     avgTickMs: last.tick > 0 ? round2(wallClockRuntimeMs / last.tick) : 0,
+1666 |   };
+1667 | }
+1668 | 
+1669 | // Run a complete deterministic simulation synchronously (for comparison & tests)
+1670 | export function executeFullSimulation(params: {
+1671 |   runId: string;
+1672 |   missionId?: string | null;
+1673 |   dataset: DatasetVersion;
+1674 |   scenario: ScenarioConfig;
+1675 | }): SimulationRun {
+1676 |   const startWall = typeof performance !== "undefined" ? performance.now() : Date.now();
+1677 |   const startedAt = new Date().toISOString();
+1678 | 
+1679 |   const totalTicks = Math.max(1, Math.round(params.scenario.durationMinutes / TICK_MINUTES));
+1680 |   const internal = initSimulationState(params.dataset, params.scenario);
+1681 |   const initialSnapshot = buildSnapshot(params.dataset, params.scenario, internal);
+1682 | 
+1683 |   const snapshots: TickSnapshot[] = [initialSnapshot];
+1684 |   const summaries: TickSnapshotSummary[] = [initialSnapshot.summary];
+1685 | 
+1686 |   for (let t = 0; t < totalTicks; t++) {
+1687 |     const snap = stepSimulationTick(params.dataset, params.scenario, internal);
+1688 |     snapshots.push(snap);
+1689 |     summaries.push(snap.summary);
+1690 |   }
+1691 | 
+1692 |   const endWall = typeof performance !== "undefined" ? performance.now() : Date.now();
+1693 |   const runtimeMs = Math.max(0.1, endWall - startWall);
+1694 |   const metrics = computeRunMetrics(params.runId, params.scenario, summaries, internal, runtimeMs);
+1695 |   const completedAt = new Date().toISOString();
+1696 | 
+1697 |   return {
+1698 |     runId: params.runId,
+1699 |     missionId: params.missionId ?? null,
+1700 |     scenarioId: params.scenario.scenarioId,
+1701 |     scenarioName: params.scenario.name,
+1702 |     datasetVersionId: params.dataset.datasetVersionId,
+1703 |     strategyId: params.scenario.strategyId,
+1704 |     engineVersion: ENGINE_VERSION,
+1705 |     randomSeed: params.scenario.randomSeed,
+1706 |     configHash: params.scenario.configHash,
+1707 |     status: "COMPLETED",
+1708 |     currentTick: totalTicks,
+1709 |     totalTicks,
+1710 |     startedAt,
+1711 |     updatedAt: completedAt,
+1712 |     completedAt,
+1713 |     failureReason: null,
+1714 |     scenario: params.scenario,
+1715 |     metrics,
+1716 |     summaries,
+1717 |     assignments: internal.assignments,
+1718 |     unitHistory: internal.unitHistory,
+1719 |     latestSnapshot: snapshots[snapshots.length - 1],
+1720 |     snapshots,
 1721 |   };
 1722 | }
 1723 | 
-1724 | export function getDistanceBetweenCoordsM(a: GridCoord, b: GridCoord): number {
-1725 |   return calculateRouteDistanceM([a, b]);
-1726 | }
-1727 | 
+1724 | export function compareScenariosFairly(params: {
+1725 |   dataset: DatasetVersion;
+1726 |   baseScenario: ScenarioConfig;
+1727 |   comparisonId: string;
+1728 | }): { comparison: ScenarioComparisonResult; runs: SimulationRun[] } {
+1729 |   const strategies: Array<{ strategy: DispatchStrategyId; suffix: string; label: string }> = [
+1730 |     { strategy: "NO_INTERVENTION", suffix: "A-NONE", label: `${params.baseScenario.name} — A (No Intervention)` },
+1731 |     { strategy: "GREEDY_NEAREST", suffix: "B-BASIC", label: `${params.baseScenario.name} — B (Basic Dispatch)` },
+1732 |     { strategy: "OPTIMISED_L3", suffix: "C-OPT", label: `${params.baseScenario.name} — C (Optimised L3)` },
+1733 |   ];
+1734 | 
+1735 |   const runs: SimulationRun[] = [];
+1736 |   for (const s of strategies) {
+1737 |     const cfg = cloneScenarioWithStrategy(params.baseScenario, s.strategy, s.suffix, s.label);
+1738 |     const run = executeFullSimulation({
+1739 |       runId: `RUN-${params.comparisonId.slice(-6)}-${s.suffix}`,
+1740 |       dataset: params.dataset,
+1741 |       scenario: cfg,
+1742 |     });
+1743 |     runs.push(run);
+1744 |   }
+1745 | 
+1746 |   const baseArea = runs[0].metrics!.burnedHectares;
+1747 |   const basicArea = runs[1].metrics!.burnedHectares;
+1748 |   const optArea = runs[2].metrics!.burnedHectares;
+1749 | 
+1750 |   const pct = (baseline: number, target: number): number | null => {
+1751 |     if (baseline <= 0) return null;
+1752 |     return round2(((baseline - target) / baseline) * 100);
+1753 |   };
+1754 | 
+1755 |   return {
+1756 |     runs,
+1757 |     comparison: {
+1758 |       comparisonId: params.comparisonId,
+1759 |       createdAt: new Date().toISOString(),
+1760 |       datasetVersionId: params.dataset.datasetVersionId,
+1761 |       baseScenarioId: params.baseScenario.scenarioId,
+1762 |       randomSeed: params.baseScenario.randomSeed,
+1763 |       engineVersion: ENGINE_VERSION,
+1764 |       runs: runs.map((r) => r.metrics!),
+1765 |       baselineBurnedHa: baseArea,
+1766 |       basicBurnReductionPct: pct(baseArea, basicArea),
+1767 |       optimisedBurnReductionPct: pct(baseArea, optArea),
+1768 |       optimisedVsBasicReductionPct: pct(basicArea, optArea),
+1769 |       methodologyNote:
+1770 |         "All three scenarios executed from identical 64×64 dataset version, ignition cells, weather profile, fuel moisture multiplier, and Mulberry32 random seed. Only dispatch strategy differs. Metrics derived strictly from persisted final tick states.",
+1771 |     },
+1772 |   };
+1773 | }
+1774 | 
+1775 | export function getDistanceBetweenCoordsM(a: GridCoord, b: GridCoord): number {
+1776 |   return calculateRouteDistanceM([a, b]);
+1777 | }
+1778 | 
 ```

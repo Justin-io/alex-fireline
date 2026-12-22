@@ -1,7 +1,7 @@
 # Line-by-Line Atlas: `src/App.tsx`
 
 - **File**: [`src/App.tsx`](../../src/App.tsx)
-- **Total Lines**: `1185`
+- **Total Lines**: `1188`
 - **Imports**: `22` · **Types/Interfaces/Enums**: `3` · **Functions/Classes/Components**: `1` · **Constants**: `1`
 
 
@@ -53,7 +53,7 @@ type ViewId =
 - **Body (2 lines)**: `runId: string;`, `summary: ProactiveDispatchSummary;`
 
 ## Function, Class & Component Breakdown
-### export function `App` (`L123–L1184`, 1062 lines)
+### export function `App` (`L123–L1187`, 1065 lines)
 ```ts
 export default function App()
 ```
@@ -917,333 +917,336 @@ export default function App()
  854 |         return (
  855 |           <OptimisationView
  856 |             datasetVersionId={dataset.datasetVersionId}
- 857 |             onRunComparisonWithWeights={handleRunComparison}
- 858 |           />
- 859 |         );
- 860 |       case "runs":
- 861 |         return (
- 862 |           <RunsView
- 863 |             runs={runSummaries}
- 864 |             activeRunId={activeRunId}
- 865 |             onSelectRun={(id, openMap) => void handleSelectRun(id, openMap)}
- 866 |           />
- 867 |         );
- 868 |       case "comparisons":
- 869 |         return (
- 870 |           <ComparisonsView
- 871 |             comparisons={comparisons}
- 872 |             runs={allLoadedRuns}
- 873 |             dark={dark}
- 874 |             onRunNewComparison={() => handleRunComparison()}
- 875 |             onSelectRun={(id) => void handleSelectRun(id, true)}
- 876 |             windShiftComparison={windShiftMission?.comparison ?? null}
- 877 |           />
- 878 |         );
- 879 |       case "agents":
- 880 |         return <AgentIntelView agentTasks={agentTasks} missions={missions} />;
- 881 |       case "adaption":
- 882 |         return <AdaptionLabView adaption={adaption} onPrepareDataset={handlePrepareAdaption} />;
- 883 |       case "providers":
- 884 |         return <ProvidersView providersPayload={providersPayload} telemetry={telemetry} />;
- 885 |       case "admin":
- 886 |         return (
- 887 |           <AdminView
- 888 |             offlineMode={offlineMode}
- 889 |             providersPayload={providersPayload}
- 890 |             auditLogs={auditLogs}
- 891 |             onToggleOffline={handleToggleOffline}
- 892 |           />
- 893 |         );
- 894 |       default:
- 895 |         return null;
- 896 |     }
- 897 |   };
- 898 | 
- 899 |   return (
- 900 |     <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--ink)]">
- 901 |       {/* Sculpted Curved Top Bar */}
- 902 |       <header className="sticky top-0 z-30 h-14 shrink-0 flex items-center justify-between gap-3 px-3 sm:px-5 border-b border-[var(--rule)] glass-sheet">
- 903 |         <div className="flex items-center gap-2.5 min-w-0">
- 904 |           <button
- 905 |             type="button"
- 906 |             onClick={() => setSidebarOpen((v) => !v)}
- 907 |             className="lg:hidden p-2 rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
- 908 |             aria-label="Toggle navigation menu"
- 909 |           >
- 910 |             {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
- 911 |           </button>
- 912 | 
- 913 |           <button
- 914 |             type="button"
- 915 |             onClick={() => navigateTo("overview")}
- 916 |             className="flex items-center gap-2 shrink-0 cursor-pointer"
- 917 |           >
- 918 |             <Flame className="w-4 h-4 text-[var(--fire)]" />
- 919 |             <span className="text-sm font-bold font-display tracking-tight whitespace-nowrap text-[var(--ink)]">
- 920 |               ALEX <span className="text-[var(--ink-muted)] font-normal">×</span> FIRELINE
- 921 |             </span>
- 922 |           </button>
- 923 | 
- 924 |           {activeRun && (
- 925 |             <div className="hidden md:flex items-center gap-2 pl-3 ml-2 border-l border-[var(--rule)]">
- 926 |               <label htmlFor="active-run-select" className="text-[11px] font-mono text-[var(--ink-muted)] whitespace-nowrap">
- 927 |                 RUN
- 928 |               </label>
- 929 |               <select
- 930 |                 id="active-run-select"
- 931 |                 value={activeRunId ?? ""}
- 932 |                 onChange={(e) => void handleSelectRun(e.target.value, false)}
- 933 |                 className="max-w-[300px] px-3 py-1.5 rounded-full text-[11px] font-mono border border-[var(--rule-strong)] bg-[var(--bg-subtle)] text-[var(--ink)] focus:outline-none focus:border-[var(--fire)]"
- 934 |               >
- 935 |                 {runSummaries.map((r) => (
- 936 |                   <option key={r.runId} value={r.runId}>
- 937 |                     {r.runId} ({r.strategyId})
- 938 |                   </option>
- 939 |                 ))}
- 940 |               </select>
- 941 |             </div>
- 942 |           )}
- 943 |         </div>
- 944 | 
- 945 |         <div className="flex items-center gap-2.5 shrink-0">
- 946 |           <div className="hidden xl:flex items-center gap-2 pr-3 border-r border-[var(--rule)]">
- 947 |             <ToggleSwitch
- 948 |               id="topbar-auto-dispatch"
- 949 |               size="sm"
- 950 |               tone="fire"
- 951 |               checked={autoDispatch}
- 952 |               onChange={handleToggleAutoDispatch}
- 953 |               label="Auto-Dispatch"
- 954 |             />
- 955 |           </div>
- 956 | 
- 957 |           <div className="hidden sm:flex items-center gap-2">
- 958 |             <ToggleSwitch
- 959 |               id="topbar-offline-mode"
- 960 |               size="sm"
- 961 |               tone="sage"
- 962 |               checked={!offlineMode}
- 963 |               onChange={(online) => void handleToggleOffline(!online)}
- 964 |               label={offlineMode ? "Offline" : "Local+Cloud"}
- 965 |             />
- 966 |           </div>
- 967 | 
- 968 |           <button
- 969 |             type="button"
- 970 |             onClick={() => setDark((d) => !d)}
- 971 |             className="p-2 rounded-full border border-[var(--rule-strong)] bg-[var(--bg-subtle)] text-[var(--ink)] hover:bg-[var(--bg-terrain)] cursor-pointer"
- 972 |             aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
- 973 |             title={dark ? "Light cartographic paper theme" : "Dark obsidian tactical theme"}
- 974 |           >
- 975 |             {dark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
- 976 |           </button>
- 977 | 
- 978 |           {(liveSessionState === "CONNECTED" || liveSessionState === "ENDING") && (
- 979 |             <button
- 980 |               type="button"
- 981 |               onClick={() => alexRef.current?.endLiveSession("Operator clicked End Live in header")}
- 982 |               className="msg-enter inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border border-[var(--fire)] bg-[var(--fire-soft)] text-[var(--fire)] hover:bg-[var(--fire)] hover:text-white whitespace-nowrap cursor-pointer"
- 983 |               title="End the connected Gemini Live voice session (active simulations continue)"
- 984 |             >
- 985 |               <PhoneOff className="w-3.5 h-3.5" />
- 986 |               <span className="hidden sm:inline">{liveSessionState === "ENDING" ? "Ending…" : "End Live"}</span>
- 987 |             </button>
- 988 |           )}
- 989 | 
- 990 |           <button
- 991 |             type="button"
- 992 |             onClick={() => setAlexOpen((v) => !v)}
- 993 |             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap cursor-pointer ${
- 994 |               alexOpen
- 995 |                 ? "bg-[var(--fire)] text-white"
- 996 |                 : "border border-[var(--rule-strong)] bg-[var(--invert-bg)] text-[var(--invert-ink)] hover:bg-[var(--fire)] hover:border-[var(--fire)] hover:text-white"
- 997 |             }`}
- 998 |           >
- 999 |             <MessageSquare className="w-3.5 h-3.5" />
-1000 |             ALEX
-1001 |             {liveSessionState === "CONNECTED" && (
-1002 |               <span className="w-2 h-2 rounded-full bg-white dispatch-pulse" aria-label="Live session connected" />
-1003 |             )}
-1004 |           </button>
-1005 |         </div>
-1006 |       </header>
-1007 | 
-1008 |       {/* Google Maps Quota Notice (automatically falls back to open-source map) */}
-1009 |       {mapsQuotaExceeded && (
-1010 |         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-14 z-50 shadow-sm">
-1011 |           <span>
-1012 |             Google Maps Platform quota reached. If you are the app owner, visit{" "}
-1013 |             <a
-1014 |               href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-1015 |               target="_blank"
-1016 |               rel="noopener noreferrer"
-1017 |               className="underline font-semibold text-amber-950 hover:text-amber-800"
-1018 |             >
-1019 |               maps developer site
-1020 |             </a>{" "}
-1021 |             for instructions to update your account. Open-source fallback map is active.
-1022 |           </span>
-1023 |         </div>
-1024 |       )}
-1025 | 
-1026 |       {/* Proactive Autonomous Dispatch Alert Toast */}
-1027 |       {proactiveAlert && (
-1028 |         <div className="toast-enter mx-3 sm:mx-5 mt-3 rounded-[18px] border border-[var(--fire)] bg-[var(--fire-soft)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-1029 |           <div className="flex items-center gap-2.5 min-w-0">
-1030 |             <Radio className="w-3.5 h-3.5 text-[var(--fire)] shrink-0 dispatch-pulse" />
-1031 |             <span className="font-mono text-[var(--fire)] font-semibold uppercase">
-1032 |               {proactiveAlert.summary.nwcgClass}
-1033 |             </span>
-1034 |             <span className="text-[var(--ink)] truncate">
-1035 |               Proactive dispatch ready for <strong>{proactiveAlert.runId}</strong> ·{" "}
-1036 |               {proactiveAlert.summary.affectedAreaHa} ha affected ·{" "}
-1037 |               {proactiveAlert.summary.potentially120mHa} ha at risk (120m) ·{" "}
-1038 |               {proactiveAlert.summary.totalPersonnel} personnel via{" "}
-1039 |               <strong>{proactiveAlert.summary.primaryRoute}</strong>
-1040 |             </span>
-1041 |           </div>
-1042 |           <div className="flex items-center gap-2 shrink-0">
-1043 |             <button
-1044 |               type="button"
-1045 |               onClick={() => {
-1046 |                 navigateTo("earth");
-1047 |                 setProactiveAlert(null);
-1048 |               }}
-1049 |               className="px-3 py-1 rounded-full bg-[var(--fire)] text-white text-[11px] font-medium hover:bg-[var(--fire-strong)] cursor-pointer"
-1050 |             >
-1051 |               Open Dispatch Brief
-1052 |             </button>
-1053 |             <button
-1054 |               type="button"
-1055 |               onClick={() => setProactiveAlert(null)}
-1056 |               className="p-1.5 rounded-full text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
-1057 |               aria-label="Dismiss dispatch alert"
-1058 |             >
-1059 |               <X className="w-3.5 h-3.5" />
-1060 |             </button>
-1061 |           </div>
-1062 |         </div>
-1063 |       )}
-1064 | 
-1065 |       {/* Body Shell: Sidebar + Main Workspace */}
-1066 |       <div className="flex-1 flex min-h-0 relative">
-1067 |         {sidebarOpen && (
-1068 |           <div
-1069 |             onClick={() => setSidebarOpen(false)}
-1070 |             className="fixed inset-0 top-12 z-20 bg-black/50 lg:hidden"
-1071 |           />
-1072 |         )}
-1073 | 
-1074 |         <aside
-1075 |           className={`${
-1076 |             sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-1077 |           } fixed lg:sticky lg:self-start lg:h-[calc(100vh-3.5rem)] top-14 bottom-0 left-0 z-30 w-56 shrink-0 border-r border-[var(--rule)] bg-[var(--bg-surface)] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-y-auto flex flex-col justify-between`}
-1078 |         >
-1079 |           <nav className="p-3 space-y-5" aria-label="Primary console navigation">
-1080 |             <button
-1081 |               type="button"
-1082 |               onClick={() => {
-1083 |                 setBlackoutOpen(false);
-1084 |                 setMission01Open(true);
-1085 |                 setSidebarOpen(false);
-1086 |               }}
-1087 |               className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-1088 |                 mission01Open && !blackoutOpen
-1089 |                   ? "bg-[var(--fire)] border-[var(--fire)] text-white"
-1090 |                   : "border-[var(--fire)]/60 bg-[var(--fire-soft)] text-[var(--fire)] hover:bg-[var(--fire)] hover:text-white"
-1091 |               }`}
-1092 |             >
-1093 |               <span className="inline-flex items-center gap-2">
-1094 |                 <Wind className="w-3.5 h-3.5 shrink-0" />
-1095 |                 Mission 01: Wind Shift
-1096 |               </span>
-1097 |               {windShiftMission && (
-1098 |                 <span className="font-mono text-[10px]">T+{windShiftMission.currentSimulatedMinutes}m</span>
-1099 |               )}
-1100 |             </button>
-1101 |             <button
-1102 |               type="button"
-1103 |               onClick={() => {
-1104 |                 setMission01Open(false);
-1105 |                 setBlackoutOpen(true);
-1106 |                 setSidebarOpen(false);
-1107 |               }}
-1108 |               className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-1109 |                 blackoutOpen
-1110 |                   ? "bg-indigo-600 border-indigo-500 text-white"
-1111 |                   : "border-indigo-500/60 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-600 hover:text-white"
-1112 |               }`}
-1113 |             >
-1114 |               <span className="inline-flex items-center gap-2">
-1115 |                 <Radio className="w-3.5 h-3.5 shrink-0" />
-1116 |                 Bonus: The Blackout
-1117 |               </span>
-1118 |               <span className="font-mono text-[10px]">v4</span>
-1119 |             </button>
-1120 |             {NAV_GROUPS.map((group) => (
-1121 |               <div key={group.title}>
-1122 |                 <p className="px-3 mb-1.5 text-[10px] font-mono uppercase tracking-wider text-[var(--ink-muted)]">
-1123 |                   {group.title}
-1124 |                 </p>
-1125 |                 <div className="space-y-0.5">
-1126 |                   {group.items.map((item) => {
-1127 |                     const Icon = item.icon;
-1128 |                     const active = !mission01Open && !blackoutOpen && activeView === item.id;
-1129 |                     return (
-1130 |                       <button
-1131 |                         key={item.id}
-1132 |                         type="button"
-1133 |                         onClick={() => navigateTo(item.id)}
-1134 |                         className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-xs whitespace-nowrap cursor-pointer ${
-1135 |                           active
-1136 |                             ? "bg-[var(--invert-bg)] text-[var(--invert-ink)] font-medium translate-x-0.5"
-1137 |                             : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)] hover:translate-x-0.5"
-1138 |                         }`}
-1139 |                       >
-1140 |                         <Icon
-1141 |                           className={`w-3.5 h-3.5 shrink-0 ${
-1142 |                             item.id === "earth" ? "text-[var(--fire)]" : ""
-1143 |                           }`}
-1144 |                         />
-1145 |                         <span>{item.label}</span>
-1146 |                       </button>
-1147 |                     );
-1148 |                   })}
-1149 |                 </div>
-1150 |               </div>
-1151 |             ))}
-1152 |           </nav>
-1153 | 
-1154 |           <div className="m-3 p-3 rounded-[16px] bg-[var(--bg-subtle)] border border-[var(--rule)] text-[10px] font-mono text-[var(--ink-muted)] space-y-1">
-1155 |             <div>GRID: 64×64 · 100 m · 40.96 km²</div>
-1156 |             <div>CRS: {dataset?.gridSpec.crs ?? "EPSG:32643"}</div>
-1157 |             <div>ENGINE: local deterministic v1</div>
-1158 |           </div>
-1159 |         </aside>
-1160 | 
-1161 |         <main className="flex-1 min-w-0 p-4 sm:p-6 overflow-x-hidden">
-1162 |           <div key={blackoutOpen ? "blackout" : mission01Open ? "mission-01" : activeView} className="view-enter max-w-[1440px] mx-auto">
-1163 |             {renderMainContent()}
-1164 |           </div>
-1165 |         </main>
-1166 |       </div>
-1167 | 
-1168 |       <AlexPanel
-1169 |         ref={alexRef}
-1170 |         open={alexOpen}
-1171 |         onClose={() => setAlexOpen(false)}
-1172 |         activeRunId={activeRunId}
-1173 |         activeDatasetId={dataset?.datasetVersionId ?? null}
-1174 |         activeView={activeView}
-1175 |         activeSection={activeSection}
-1176 |         onNavigateView={navigateTo}
-1177 |         onNavigateTarget={handleAlexNavigateTarget}
-1178 |         onControlActions={handleAlexControlActions}
-1179 |         onLiveStateChange={setLiveSessionState}
-1180 |         onDatasetCreated={(next) => void handleDatasetCreated(next)}
-1181 |       />
-1182 |     </div>
-1183 |   );
-1184 | }
-1185 | 
+ 857 |             dark={dark}
+ 858 |             availableDatasetIds={availableDatasets.map((d) => d.datasetVersionId)}
+ 859 |             onSelectDataset={(id) => void handleSelectDataset(id)}
+ 860 |             onRunComparisonWithWeights={handleRunComparison}
+ 861 |           />
+ 862 |         );
+ 863 |       case "runs":
+ 864 |         return (
+ 865 |           <RunsView
+ 866 |             runs={runSummaries}
+ 867 |             activeRunId={activeRunId}
+ 868 |             onSelectRun={(id, openMap) => void handleSelectRun(id, openMap)}
+ 869 |           />
+ 870 |         );
+ 871 |       case "comparisons":
+ 872 |         return (
+ 873 |           <ComparisonsView
+ 874 |             comparisons={comparisons}
+ 875 |             runs={allLoadedRuns}
+ 876 |             dark={dark}
+ 877 |             onRunNewComparison={() => handleRunComparison()}
+ 878 |             onSelectRun={(id) => void handleSelectRun(id, true)}
+ 879 |             windShiftComparison={windShiftMission?.comparison ?? null}
+ 880 |           />
+ 881 |         );
+ 882 |       case "agents":
+ 883 |         return <AgentIntelView agentTasks={agentTasks} missions={missions} />;
+ 884 |       case "adaption":
+ 885 |         return <AdaptionLabView adaption={adaption} onPrepareDataset={handlePrepareAdaption} />;
+ 886 |       case "providers":
+ 887 |         return <ProvidersView providersPayload={providersPayload} telemetry={telemetry} />;
+ 888 |       case "admin":
+ 889 |         return (
+ 890 |           <AdminView
+ 891 |             offlineMode={offlineMode}
+ 892 |             providersPayload={providersPayload}
+ 893 |             auditLogs={auditLogs}
+ 894 |             onToggleOffline={handleToggleOffline}
+ 895 |           />
+ 896 |         );
+ 897 |       default:
+ 898 |         return null;
+ 899 |     }
+ 900 |   };
+ 901 | 
+ 902 |   return (
+ 903 |     <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--ink)]">
+ 904 |       {/* Sculpted Curved Top Bar */}
+ 905 |       <header className="sticky top-0 z-30 h-14 shrink-0 flex items-center justify-between gap-3 px-3 sm:px-5 border-b border-[var(--rule)] glass-sheet">
+ 906 |         <div className="flex items-center gap-2.5 min-w-0">
+ 907 |           <button
+ 908 |             type="button"
+ 909 |             onClick={() => setSidebarOpen((v) => !v)}
+ 910 |             className="lg:hidden p-2 rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+ 911 |             aria-label="Toggle navigation menu"
+ 912 |           >
+ 913 |             {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+ 914 |           </button>
+ 915 | 
+ 916 |           <button
+ 917 |             type="button"
+ 918 |             onClick={() => navigateTo("overview")}
+ 919 |             className="flex items-center gap-2 shrink-0 cursor-pointer"
+ 920 |           >
+ 921 |             <Flame className="w-4 h-4 text-[var(--fire)]" />
+ 922 |             <span className="text-sm font-bold font-display tracking-tight whitespace-nowrap text-[var(--ink)]">
+ 923 |               ALEX <span className="text-[var(--ink-muted)] font-normal">×</span> FIRELINE
+ 924 |             </span>
+ 925 |           </button>
+ 926 | 
+ 927 |           {activeRun && (
+ 928 |             <div className="hidden md:flex items-center gap-2 pl-3 ml-2 border-l border-[var(--rule)]">
+ 929 |               <label htmlFor="active-run-select" className="text-[11px] font-mono text-[var(--ink-muted)] whitespace-nowrap">
+ 930 |                 RUN
+ 931 |               </label>
+ 932 |               <select
+ 933 |                 id="active-run-select"
+ 934 |                 value={activeRunId ?? ""}
+ 935 |                 onChange={(e) => void handleSelectRun(e.target.value, false)}
+ 936 |                 className="max-w-[300px] px-3 py-1.5 rounded-full text-[11px] font-mono border border-[var(--rule-strong)] bg-[var(--bg-subtle)] text-[var(--ink)] focus:outline-none focus:border-[var(--fire)]"
+ 937 |               >
+ 938 |                 {runSummaries.map((r) => (
+ 939 |                   <option key={r.runId} value={r.runId}>
+ 940 |                     {r.runId} ({r.strategyId})
+ 941 |                   </option>
+ 942 |                 ))}
+ 943 |               </select>
+ 944 |             </div>
+ 945 |           )}
+ 946 |         </div>
+ 947 | 
+ 948 |         <div className="flex items-center gap-2.5 shrink-0">
+ 949 |           <div className="hidden xl:flex items-center gap-2 pr-3 border-r border-[var(--rule)]">
+ 950 |             <ToggleSwitch
+ 951 |               id="topbar-auto-dispatch"
+ 952 |               size="sm"
+ 953 |               tone="fire"
+ 954 |               checked={autoDispatch}
+ 955 |               onChange={handleToggleAutoDispatch}
+ 956 |               label="Auto-Dispatch"
+ 957 |             />
+ 958 |           </div>
+ 959 | 
+ 960 |           <div className="hidden sm:flex items-center gap-2">
+ 961 |             <ToggleSwitch
+ 962 |               id="topbar-offline-mode"
+ 963 |               size="sm"
+ 964 |               tone="sage"
+ 965 |               checked={!offlineMode}
+ 966 |               onChange={(online) => void handleToggleOffline(!online)}
+ 967 |               label={offlineMode ? "Offline" : "Local+Cloud"}
+ 968 |             />
+ 969 |           </div>
+ 970 | 
+ 971 |           <button
+ 972 |             type="button"
+ 973 |             onClick={() => setDark((d) => !d)}
+ 974 |             className="p-2 rounded-full border border-[var(--rule-strong)] bg-[var(--bg-subtle)] text-[var(--ink)] hover:bg-[var(--bg-terrain)] cursor-pointer"
+ 975 |             aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
+ 976 |             title={dark ? "Light cartographic paper theme" : "Dark obsidian tactical theme"}
+ 977 |           >
+ 978 |             {dark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+ 979 |           </button>
+ 980 | 
+ 981 |           {(liveSessionState === "CONNECTED" || liveSessionState === "ENDING") && (
+ 982 |             <button
+ 983 |               type="button"
+ 984 |               onClick={() => alexRef.current?.endLiveSession("Operator clicked End Live in header")}
+ 985 |               className="msg-enter inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border border-[var(--fire)] bg-[var(--fire-soft)] text-[var(--fire)] hover:bg-[var(--fire)] hover:text-white whitespace-nowrap cursor-pointer"
+ 986 |               title="End the connected Gemini Live voice session (active simulations continue)"
+ 987 |             >
+ 988 |               <PhoneOff className="w-3.5 h-3.5" />
+ 989 |               <span className="hidden sm:inline">{liveSessionState === "ENDING" ? "Ending…" : "End Live"}</span>
+ 990 |             </button>
+ 991 |           )}
+ 992 | 
+ 993 |           <button
+ 994 |             type="button"
+ 995 |             onClick={() => setAlexOpen((v) => !v)}
+ 996 |             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap cursor-pointer ${
+ 997 |               alexOpen
+ 998 |                 ? "bg-[var(--fire)] text-white"
+ 999 |                 : "border border-[var(--rule-strong)] bg-[var(--invert-bg)] text-[var(--invert-ink)] hover:bg-[var(--fire)] hover:border-[var(--fire)] hover:text-white"
+1000 |             }`}
+1001 |           >
+1002 |             <MessageSquare className="w-3.5 h-3.5" />
+1003 |             ALEX
+1004 |             {liveSessionState === "CONNECTED" && (
+1005 |               <span className="w-2 h-2 rounded-full bg-white dispatch-pulse" aria-label="Live session connected" />
+1006 |             )}
+1007 |           </button>
+1008 |         </div>
+1009 |       </header>
+1010 | 
+1011 |       {/* Google Maps Quota Notice (automatically falls back to open-source map) */}
+1012 |       {mapsQuotaExceeded && (
+1013 |         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-14 z-50 shadow-sm">
+1014 |           <span>
+1015 |             Google Maps Platform quota reached. If you are the app owner, visit{" "}
+1016 |             <a
+1017 |               href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+1018 |               target="_blank"
+1019 |               rel="noopener noreferrer"
+1020 |               className="underline font-semibold text-amber-950 hover:text-amber-800"
+1021 |             >
+1022 |               maps developer site
+1023 |             </a>{" "}
+1024 |             for instructions to update your account. Open-source fallback map is active.
+1025 |           </span>
+1026 |         </div>
+1027 |       )}
+1028 | 
+1029 |       {/* Proactive Autonomous Dispatch Alert Toast */}
+1030 |       {proactiveAlert && (
+1031 |         <div className="toast-enter mx-3 sm:mx-5 mt-3 rounded-[18px] border border-[var(--fire)] bg-[var(--fire-soft)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+1032 |           <div className="flex items-center gap-2.5 min-w-0">
+1033 |             <Radio className="w-3.5 h-3.5 text-[var(--fire)] shrink-0 dispatch-pulse" />
+1034 |             <span className="font-mono text-[var(--fire)] font-semibold uppercase">
+1035 |               {proactiveAlert.summary.nwcgClass}
+1036 |             </span>
+1037 |             <span className="text-[var(--ink)] truncate">
+1038 |               Proactive dispatch ready for <strong>{proactiveAlert.runId}</strong> ·{" "}
+1039 |               {proactiveAlert.summary.affectedAreaHa} ha affected ·{" "}
+1040 |               {proactiveAlert.summary.potentially120mHa} ha at risk (120m) ·{" "}
+1041 |               {proactiveAlert.summary.totalPersonnel} personnel via{" "}
+1042 |               <strong>{proactiveAlert.summary.primaryRoute}</strong>
+1043 |             </span>
+1044 |           </div>
+1045 |           <div className="flex items-center gap-2 shrink-0">
+1046 |             <button
+1047 |               type="button"
+1048 |               onClick={() => {
+1049 |                 navigateTo("earth");
+1050 |                 setProactiveAlert(null);
+1051 |               }}
+1052 |               className="px-3 py-1 rounded-full bg-[var(--fire)] text-white text-[11px] font-medium hover:bg-[var(--fire-strong)] cursor-pointer"
+1053 |             >
+1054 |               Open Dispatch Brief
+1055 |             </button>
+1056 |             <button
+1057 |               type="button"
+1058 |               onClick={() => setProactiveAlert(null)}
+1059 |               className="p-1.5 rounded-full text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+1060 |               aria-label="Dismiss dispatch alert"
+1061 |             >
+1062 |               <X className="w-3.5 h-3.5" />
+1063 |             </button>
+1064 |           </div>
+1065 |         </div>
+1066 |       )}
+1067 | 
+1068 |       {/* Body Shell: Sidebar + Main Workspace */}
+1069 |       <div className="flex-1 flex min-h-0 relative">
+1070 |         {sidebarOpen && (
+1071 |           <div
+1072 |             onClick={() => setSidebarOpen(false)}
+1073 |             className="fixed inset-0 top-12 z-20 bg-black/50 lg:hidden"
+1074 |           />
+1075 |         )}
+1076 | 
+1077 |         <aside
+1078 |           className={`${
+1079 |             sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+1080 |           } fixed lg:sticky lg:self-start lg:h-[calc(100vh-3.5rem)] top-14 bottom-0 left-0 z-30 w-56 shrink-0 border-r border-[var(--rule)] bg-[var(--bg-surface)] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-y-auto flex flex-col justify-between`}
+1081 |         >
+1082 |           <nav className="p-3 space-y-5" aria-label="Primary console navigation">
+1083 |             <button
+1084 |               type="button"
+1085 |               onClick={() => {
+1086 |                 setBlackoutOpen(false);
+1087 |                 setMission01Open(true);
+1088 |                 setSidebarOpen(false);
+1089 |               }}
+1090 |               className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+1091 |                 mission01Open && !blackoutOpen
+1092 |                   ? "bg-[var(--fire)] border-[var(--fire)] text-white"
+1093 |                   : "border-[var(--fire)]/60 bg-[var(--fire-soft)] text-[var(--fire)] hover:bg-[var(--fire)] hover:text-white"
+1094 |               }`}
+1095 |             >
+1096 |               <span className="inline-flex items-center gap-2">
+1097 |                 <Wind className="w-3.5 h-3.5 shrink-0" />
+1098 |                 Mission 01: Wind Shift
+1099 |               </span>
+1100 |               {windShiftMission && (
+1101 |                 <span className="font-mono text-[10px]">T+{windShiftMission.currentSimulatedMinutes}m</span>
+1102 |               )}
+1103 |             </button>
+1104 |             <button
+1105 |               type="button"
+1106 |               onClick={() => {
+1107 |                 setMission01Open(false);
+1108 |                 setBlackoutOpen(true);
+1109 |                 setSidebarOpen(false);
+1110 |               }}
+1111 |               className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+1112 |                 blackoutOpen
+1113 |                   ? "bg-indigo-600 border-indigo-500 text-white"
+1114 |                   : "border-indigo-500/60 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-600 hover:text-white"
+1115 |               }`}
+1116 |             >
+1117 |               <span className="inline-flex items-center gap-2">
+1118 |                 <Radio className="w-3.5 h-3.5 shrink-0" />
+1119 |                 Bonus: The Blackout
+1120 |               </span>
+1121 |               <span className="font-mono text-[10px]">v4</span>
+1122 |             </button>
+1123 |             {NAV_GROUPS.map((group) => (
+1124 |               <div key={group.title}>
+1125 |                 <p className="px-3 mb-1.5 text-[10px] font-mono uppercase tracking-wider text-[var(--ink-muted)]">
+1126 |                   {group.title}
+1127 |                 </p>
+1128 |                 <div className="space-y-0.5">
+1129 |                   {group.items.map((item) => {
+1130 |                     const Icon = item.icon;
+1131 |                     const active = !mission01Open && !blackoutOpen && activeView === item.id;
+1132 |                     return (
+1133 |                       <button
+1134 |                         key={item.id}
+1135 |                         type="button"
+1136 |                         onClick={() => navigateTo(item.id)}
+1137 |                         className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-xs whitespace-nowrap cursor-pointer ${
+1138 |                           active
+1139 |                             ? "bg-[var(--invert-bg)] text-[var(--invert-ink)] font-medium translate-x-0.5"
+1140 |                             : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)] hover:translate-x-0.5"
+1141 |                         }`}
+1142 |                       >
+1143 |                         <Icon
+1144 |                           className={`w-3.5 h-3.5 shrink-0 ${
+1145 |                             item.id === "earth" ? "text-[var(--fire)]" : ""
+1146 |                           }`}
+1147 |                         />
+1148 |                         <span>{item.label}</span>
+1149 |                       </button>
+1150 |                     );
+1151 |                   })}
+1152 |                 </div>
+1153 |               </div>
+1154 |             ))}
+1155 |           </nav>
+1156 | 
+1157 |           <div className="m-3 p-3 rounded-[16px] bg-[var(--bg-subtle)] border border-[var(--rule)] text-[10px] font-mono text-[var(--ink-muted)] space-y-1">
+1158 |             <div>GRID: 64×64 · 100 m · 40.96 km²</div>
+1159 |             <div>CRS: {dataset?.gridSpec.crs ?? "EPSG:32643"}</div>
+1160 |             <div>ENGINE: local deterministic v1</div>
+1161 |           </div>
+1162 |         </aside>
+1163 | 
+1164 |         <main className="flex-1 min-w-0 p-4 sm:p-6 overflow-x-hidden">
+1165 |           <div key={blackoutOpen ? "blackout" : mission01Open ? "mission-01" : activeView} className="view-enter max-w-[1440px] mx-auto">
+1166 |             {renderMainContent()}
+1167 |           </div>
+1168 |         </main>
+1169 |       </div>
+1170 | 
+1171 |       <AlexPanel
+1172 |         ref={alexRef}
+1173 |         open={alexOpen}
+1174 |         onClose={() => setAlexOpen(false)}
+1175 |         activeRunId={activeRunId}
+1176 |         activeDatasetId={dataset?.datasetVersionId ?? null}
+1177 |         activeView={activeView}
+1178 |         activeSection={activeSection}
+1179 |         onNavigateView={navigateTo}
+1180 |         onNavigateTarget={handleAlexNavigateTarget}
+1181 |         onControlActions={handleAlexControlActions}
+1182 |         onLiveStateChange={setLiveSessionState}
+1183 |         onDatasetCreated={(next) => void handleDatasetCreated(next)}
+1184 |       />
+1185 |     </div>
+1186 |   );
+1187 | }
+1188 | 
 ```

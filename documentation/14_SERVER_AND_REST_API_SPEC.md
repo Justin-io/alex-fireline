@@ -1,6 +1,6 @@
-# 14 — Express Server & Full 72-Route REST API Specification
+# 14 — Express Server & Full 74-Route REST API Specification
 
-- Source: [`server.ts`](../server.ts) (`1,818` LOC)
+- Source: [`server.ts`](../server.ts) (`1,841` LOC)
 - Atlas: [`server.ts.md`](./24_EXHAUSTIVE_SYMBOL_AND_LINE_ATLAS/server.ts.md)
 - Entry point: `npm run dev` / `npm start` (`tsx server.ts`), binding `0.0.0.0:${PORT}` with Vite middleware in dev or static `dist/` + SPA fallback (`GET *`) in production, plus WebSocket upgrade `/ws/gemini-live` via [`attachGeminiLiveGateway`](../server/liveGateway.ts#L1150).
 
@@ -9,12 +9,12 @@
 | Line | Mechanism | Detail |
 |---:|---|---|
 | `L69` | `express.json({ limit: "8mb" })` | Bounded body size (supports base64/CSV unknown uploads up to 6M chars) |
-| `L73` | `X-Content-Type-Options: nosniff` | Prevents MIME sniffing across JSON/CSV/SPA responses |
+| `L73–L79` | `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, iframe-safe `Content-Security-Policy` | Blocks MIME sniffing, referrer leakage, and restricts script/font/connect origins while supporting offline/Vite/Three/WS |
 | `L1700–1786` | `zod` validation + filename sanitization | Strict enum checks (`CAL01\|BLIND01\|BLIND02`, cutoff `[18,30,42,54,66]`), path-safe sample/upload names |
 | `L1790–1815` | `startServer()` | Serves `vite.middlewares` (dev) or `dist/` (prod); attaches `/ws/gemini-live` WS server |
 
-> [!WARNING]
-> **Security posture note**: `helmet`/explicit `Content-Security-Policy` headers and request rate-limiting middleware are not configured inside `server.ts`; if exposed beyond localhost, place behind a reverse proxy with CSP, TLS, auth, and rate limiting.
+> [!NOTE]
+> **Security posture note**: Explicit iframe-safe `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, Zod validation, and JSON `404` for unknown `/v1/*` routes are active. Authentication and rate-limiting should be added at a reverse proxy before public internet exposure.
 
 ## 2. Complete Route Inventory (All 72 Routes)
 
@@ -120,6 +120,8 @@
 | `L1749` | `GET /v1/blackout/unknown-samples` | Lists real unseen NDWS chips (`getRealNdwsSampleChips()`) |
 | `L1757` | `POST /v1/blackout/run-sample/:name` | Safe basename lookup → `runUnknownSampleByName(safeName)` |
 | `L1771` | `POST /v1/blackout/ingest-unknown` | Zod `{fileName: 1..160, content: 1..6_000_000}` → `ingestUnknownBlackoutDataset()` (`422` on parse error) |
-| `L1802` | `GET *` | Production SPA fallback serving `dist/index.html` |
+| `L1794` | `GET /v1/benchmarks/core` | Serves `core_benchmark_report.json` (`CORE-BLACKOUT-64X64`, `N=10` seeds, `360m`, Pareto frontier, Wind-Shift) |
+| `L1808` | `ALL /v1/*` | Structured JSON `404` guard preventing unknown API paths from returning SPA HTML |
+| `L1825` | `GET *` | Production SPA fallback serving `dist/index.html` |
 
-*(Count note: 6+13+15+3+13+11+3+7+1 = 72 matched `app.get/post` registrations in `server.ts`, matching the exact line dump from `verified_metrics.txt`.)*
+*(Count note: 74 matched `app.get/post/all` registrations in `server.ts`.)*

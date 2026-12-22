@@ -1,6 +1,6 @@
 # ALEX × FIRELINE — Complete Technical Documentation Suite
 
-Exhaustive, evidence-verified documentation covering the entire **ALEX × FIRELINE** platform and **THE BLACKOUT (`v1 → v4`)** offline wildfire intelligence stack (`71` TS/TSX files = `43,431` LOC, `5` Python scripts = `6,804` LOC, `src/index.css` = `523` LOC, `72` Express routes, `7` model artifacts, `60` tests).
+Exhaustive, evidence-verified documentation covering the entire **ALEX × FIRELINE** platform and **THE BLACKOUT (`v1 → v4.1`)** offline wildfire intelligence stack (`73` TS/TSX/MJS files = `44,258` LOC, `6` Python scripts = `7,272` LOC, `src/index.css` = `523` LOC, `74` Express routes, `7` model artifacts, `63` tests).
 
 ## Narrative Volumes (`00` – `23`)
 

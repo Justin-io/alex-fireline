@@ -53,7 +53,8 @@ Complete field-level catalog of all **7** model artifacts in [`storage/models/`]
 | [`BLIND01_conformal_intervals.csv`](../storage/datasets/blackout/outputs/BLIND01_conformal_intervals.csv) | 778,806 | 20,480 | Same 7 columns |
 | [`BLIND02_conformal_intervals.csv`](../storage/datasets/blackout/outputs/BLIND02_conformal_intervals.csv) | 779,158 | 20,480 | Same 7 columns |
 | [`CAL01_cv_evaluation.csv`](../storage/datasets/blackout/outputs/CAL01_cv_evaluation.csv) | 1,933 | 20 | `cutoff_step,target,true_sum,pred_sum,super_roc_auc,super_pr_auc,super_logloss,super_brier,super_f1,super_iou,enkf_logloss,phys_only_logloss` |
-| [`containment_plans.json`](../storage/datasets/blackout/outputs/containment_plans.json) | 308,896 | 15 plans | Per `(scenarioId, cutoffStep)` unit dispatch routes `U1..U6`, `within60mHorizon: true`, `cfSaved60`, `naiveSaved60`, `uaNew60`, `naiveNew60` |
+| [`containment_plans.json`](../storage/datasets/blackout/outputs/containment_plans.json) | *(v4.1)* | 15 plans | Barrier-free 8-neighbor A\* routes `U1..U6`, `within60mHorizon: true`, `totalTravelDistanceM`, `estimatedContainmentMin`, `utilizationPct`, `allRoutesBarrierFree: true`, `cfSaved60` vs `naiveSaved60` (`15/15` wins) |
+| [`core_benchmark_report.json`](../storage/datasets/blackout/outputs/core_benchmark_report.json) | *(360m)* | `N=10` seeds | `CORE-BLACKOUT-64X64` multi-seed `L0..L3` benchmark, `(strategy × reserve)` Pareto frontier, `N=5` Wind-Shift `180°+U1` deltas |
 | `blackout_training_report.json` | 100,331 | — | Verbose v1 training & evaluation dump |
 | `blackout_training_report_v2.json` | 1,088,136 | — | Verbose v2 per-cutoff metrics & calibration curves |
 | `blackout_v3_full_report.json` | 1,284,561 | — | Verbose v3 full report w/ STACI, DS, OOD |

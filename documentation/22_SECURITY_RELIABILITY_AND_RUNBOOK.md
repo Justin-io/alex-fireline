@@ -13,7 +13,7 @@
 | Reproducible PRNG | Seeded `mulberry32` + forkable `clone()` across physics, CFD, Blackout EnKF, comparisons | `windShiftMission.test.ts L67` |
 
 > [!WARNING]
-> **Production Hardening Gaps**: `server.ts` does not register explicit `Content-Security-Policy` headers, authentication, CORS allow-lists, or rate limiting. Terminate TLS and add CSP/auth/rate-limiting at a reverse proxy before any non-localhost deployment.
+> **Production Hardening Status**: `server.ts` now sends iframe-safe `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, Zod validation, and JSON `404` on unknown `/v1/*` routes; `index.html` makes `0` remote font fetches. Add authentication, TLS, and rate-limiting at a reverse proxy before public internet exposure.
 
 ## 2. Verified Environment & Toolchain
 
@@ -64,5 +64,5 @@ node scripts/generate_ts_atlas.mjs         # 71 TS/TSX files → 71 .md files + 
 - **Known limits**:
   1. `CAL01` is the sole labeled scenario (5 cutoffs); nested-CV variance is bounded by 5 checkpoints (`4` inner folds per outer cutoff).
   2. Real-world NDWS chips (`psiFuel 4.27–5.18, psiMoisture 6.63–8.05`) are strongly OOD relative to `CAL01`, so the adapter intentionally relies on physics propagation + Dawid-Skene trust rather than `CAL01` meta-ML weights.
-  3. Re-run `npm test` (`60/60` verified PASS post-Jacobi) after any future code change.
+  3. Re-run `npm test` (`63/63` tests across `13` files) after any future code change.
   4. Runtime particle count is `36`/hypothesis (vs `80` offline) to preserve interactive API latency.
