@@ -6,10 +6,21 @@ import { clamp, deterministicHash, round2 } from "../src/core/rng";
 import { store } from "./store";
 
 const LIVE_DIR = path.resolve(process.cwd(), "storage", "datasets", "live");
-const EONET_FILE = path.join(LIVE_DIR, "nasa_eonet_wildfires_500.json");
-const POWER_HOURLY_FILE = path.join(LIVE_DIR, "nasa_power_ooty_hourly_20250501_03.json");
-const POWER_DAILY_FILE = path.join(LIVE_DIR, "nasa_power_ooty_daily_2025.json");
+const LIVE_WRITE_DIR = process.env.VERCEL
+  ? path.resolve("/tmp", "fireline-storage", "live")
+  : LIVE_DIR;
+const EONET_NAME = "nasa_eonet_wildfires_500.json";
+const POWER_HOURLY_NAME = "nasa_power_ooty_hourly_20250501_03.json";
+const POWER_DAILY_NAME = "nasa_power_ooty_daily_2025.json";
 const NASA_POWER_DATASET_ID = "NASA-POWER-OOTY-2025";
+
+function resolveLiveFile(fileName: string): string {
+  if (LIVE_WRITE_DIR !== LIVE_DIR) {
+    const writable = path.join(LIVE_WRITE_DIR, fileName);
+    if (fs.existsSync(writable)) return writable;
+  }
+  return path.join(LIVE_DIR, fileName);
+}
 
 export interface EonetEventSummary {
   id: string;
@@ -32,22 +43,24 @@ export interface NasaLocalSummary {
 }
 
 function ensureLiveDir() {
-  if (!fs.existsSync(LIVE_DIR)) {
-    fs.mkdirSync(LIVE_DIR, { recursive: true });
+  if (!fs.existsSync(LIVE_WRITE_DIR)) {
+    fs.mkdirSync(LIVE_WRITE_DIR, { recursive: true });
   }
 }
 
-function atomicWrite(filePath: string, data: string) {
+function atomicWrite(fileName: string, data: string) {
   ensureLiveDir();
+  const filePath = path.join(LIVE_WRITE_DIR, fileName);
   const tmp = `${filePath}.tmp`;
   fs.writeFileSync(tmp, data, "utf-8");
   fs.renameSync(tmp, filePath);
 }
 
 function parsePowerHourlyToObservations(): WeatherObservation[] {
-  if (!fs.existsSync(POWER_HOURLY_FILE)) return [];
+  const powerHourlyFile = resolveLiveFile(POWER_HOURLY_NAME);
+  if (!fs.existsSync(powerHourlyFile)) return [];
   try {
-    const raw = JSON.parse(fs.readFileSync(POWER_HOURLY_FILE, "utf-8")) as {
+    const raw = JSON.parse(fs.readFileSync(powerHourlyFile, "utf-8")) as {
       properties?: { parameter?: Record<string, Record<string, number>> };
     };
     const params = raw.properties?.parameter;
@@ -95,11 +108,12 @@ export function loadNasaLocalSummary(): NasaLocalSummary {
   let powerDailyCount = 0;
   let syncedAt: string | null = null;
 
-  if (fs.existsSync(EONET_FILE)) {
+  const eonetFile = resolveLiveFile(EONET_NAME);
+  if (fs.existsSync(eonetFile)) {
     try {
-      const stat = fs.statSync(EONET_FILE);
+      const stat = fs.statSync(eonetFile);
       syncedAt = stat.mtime.toISOString();
-      const raw = JSON.parse(fs.readFileSync(EONET_FILE, "utf-8")) as {
+      const raw = JSON.parse(fs.readFileSync(eonetFile, "utf-8")) as {
         events?: Array<{
           id?: string;
           title?: string;
@@ -131,21 +145,23 @@ export function loadNasaLocalSummary(): NasaLocalSummary {
     }
   }
 
-  if (fs.existsSync(POWER_HOURLY_FILE)) {
+  const powerHourlyFile = resolveLiveFile(POWER_HOURLY_NAME);
+  if (fs.existsSync(powerHourlyFile)) {
     try {
-      const raw = JSON.parse(fs.readFileSync(POWER_HOURLY_FILE, "utf-8")) as {
+      const raw = JSON.parse(fs.readFileSync(powerHourlyFile, "utf-8")) as {
         properties?: { parameter?: { T2M?: Record<string, number> } };
       };
       powerHourlyCount = Object.keys(raw.properties?.parameter?.T2M ?? {}).length;
-      if (!syncedAt) syncedAt = fs.statSync(POWER_HOURLY_FILE).mtime.toISOString();
+      if (!syncedAt) syncedAt = fs.statSync(powerHourlyFile).mtime.toISOString();
     } catch {
       // Ignore malformed cache file
     }
   }
 
-  if (fs.existsSync(POWER_DAILY_FILE)) {
+  const powerDailyFile = resolveLiveFile(POWER_DAILY_NAME);
+  if (fs.existsSync(powerDailyFile)) {
     try {
-      const raw = JSON.parse(fs.readFileSync(POWER_DAILY_FILE, "utf-8")) as {
+      const raw = JSON.parse(fs.readFileSync(powerDailyFile, "utf-8")) as {
         properties?: { parameter?: { T2M?: Record<string, number> } };
       };
       powerDailyCount = Object.keys(raw.properties?.parameter?.T2M ?? {}).length;
@@ -208,7 +224,7 @@ export async function syncNasaFeedsFromApi(): Promise<NasaLocalSummary> {
   if (!eonetRes.ok) {
     throw new Error(`NASA EONET responded HTTP ${eonetRes.status}`);
   }
-  atomicWrite(EONET_FILE, await eonetRes.text());
+  atomicWrite(EONET_NAME, await eonetRes.text());
 
   const powerHourlyUrl =
     "https://power.larc.nasa.gov/api/temporal/hourly/point?parameters=T2M,RH2M,WS10M,WD10M,PRECTOTCORR&community=AG&longitude=76.6950&latitude=11.4102&start=20250501&end=20250503&format=JSON";
@@ -219,7 +235,7 @@ export async function syncNasaFeedsFromApi(): Promise<NasaLocalSummary> {
   if (!powerRes.ok) {
     throw new Error(`NASA POWER hourly responded HTTP ${powerRes.status}`);
   }
-  atomicWrite(POWER_HOURLY_FILE, await powerRes.text());
+  atomicWrite(POWER_HOURLY_NAME, await powerRes.text());
 
   const powerDailyUrl =
     "https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M,RH2M,WS10M,WD10M,PRECTOTCORR&community=AG&longitude=76.6950&latitude=11.4102&start=20250101&end=20250531&format=JSON";
@@ -228,7 +244,7 @@ export async function syncNasaFeedsFromApi(): Promise<NasaLocalSummary> {
     headers: { "User-Agent": "alex-fireline/1.0" },
   });
   if (dailyRes.ok) {
-    atomicWrite(POWER_DAILY_FILE, await dailyRes.text());
+    atomicWrite(POWER_DAILY_NAME, await dailyRes.text());
   }
 
   ensureNasaPowerDatasetInStore();

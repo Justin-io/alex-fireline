@@ -77,12 +77,18 @@ export interface TelemetryEntry {
   occurredAt: string;
 }
 
-const STORAGE_ROOT = path.resolve(process.cwd(), "storage");
+const STORAGE_ROOT = process.env.VERCEL
+  ? path.resolve("/tmp", "fireline-storage")
+  : path.resolve(process.cwd(), "storage");
 const STATE_FILE = path.resolve(STORAGE_ROOT, "fireline-state.json");
 
 function ensureStorageDir() {
-  if (!fs.existsSync(STORAGE_ROOT)) {
-    fs.mkdirSync(STORAGE_ROOT, { recursive: true });
+  try {
+    if (!fs.existsSync(STORAGE_ROOT)) {
+      fs.mkdirSync(STORAGE_ROOT, { recursive: true });
+    }
+  } catch {
+    // Non-fatal in read-only environments; in-memory state stays authoritative
   }
 }
 

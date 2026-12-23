@@ -26,6 +26,9 @@ import { cellIndex, clamp, deterministicHash, round2 } from "../src/core/rng";
 import { computeBoundsForCenter, GRID_BOUNDS_WGS84, latLngToGrid } from "../src/lib/geoProjection";
 
 const REAL_DIR = path.resolve(process.cwd(), "storage", "datasets", "real");
+const REAL_WRITE_DIR = process.env.VERCEL
+  ? path.resolve("/tmp", "fireline-storage", "real")
+  : REAL_DIR;
 const LIVE_DIR = path.resolve(process.cwd(), "storage", "datasets", "live");
 const DEFAULT_NILGIRIS_ID = "REAL-NILGIRIS-2026";
 const USER_AGENT = "alex-fireline/1.0 (wildfire-command-research)";
@@ -638,33 +641,36 @@ async function fetchRealOpenMeteoWeather(lat: number, lon: number): Promise<Real
 }
 
 function ensureRealDir() {
-  if (!fs.existsSync(REAL_DIR)) fs.mkdirSync(REAL_DIR, { recursive: true });
+  if (!fs.existsSync(REAL_WRITE_DIR)) fs.mkdirSync(REAL_WRITE_DIR, { recursive: true });
 }
 
 function saveRealDatasetToDisk(ds: DatasetVersion) {
   ensureRealDir();
   const safeId = ds.datasetVersionId.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const full = path.join(REAL_DIR, `${safeId}.json`);
+  const full = path.join(REAL_WRITE_DIR, `${safeId}.json`);
   const tmp = `${full}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(ds), "utf-8");
   fs.renameSync(tmp, full);
 }
 
 export function loadCachedRealDatasets(): DatasetVersion[] {
-  if (!fs.existsSync(REAL_DIR)) return [];
-  const out: DatasetVersion[] = [];
-  for (const fn of fs.readdirSync(REAL_DIR)) {
-    if (!fn.endsWith(".json")) continue;
-    try {
-      const ds = JSON.parse(fs.readFileSync(path.join(REAL_DIR, fn), "utf-8")) as DatasetVersion;
-      if (ds && ds.datasetVersionId && Array.isArray(ds.elevation) && ds.elevation.length === TOTAL_CELLS) {
-        out.push(ds);
+  const byId = new Map<string, DatasetVersion>();
+  const dirs = REAL_WRITE_DIR !== REAL_DIR ? [REAL_DIR, REAL_WRITE_DIR] : [REAL_DIR];
+  for (const dir of dirs) {
+    if (!fs.existsSync(dir)) continue;
+    for (const fn of fs.readdirSync(dir)) {
+      if (!fn.endsWith(".json")) continue;
+      try {
+        const ds = JSON.parse(fs.readFileSync(path.join(dir, fn), "utf-8")) as DatasetVersion;
+        if (ds && ds.datasetVersionId && Array.isArray(ds.elevation) && ds.elevation.length === TOTAL_CELLS) {
+          byId.set(ds.datasetVersionId, ds);
+        }
+      } catch {
+        // Ignore corrupt cache file
       }
-    } catch {
-      // Ignore corrupt cache file
     }
   }
-  return out;
+  return Array.from(byId.values());
 }
 
 export async function ingestRealWorldDataset(params?: {

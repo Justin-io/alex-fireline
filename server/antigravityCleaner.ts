@@ -13,7 +13,9 @@ import type { DatasetInspectResult } from "../src/core/dataset";
 import { loadMlArtifacts } from "./mlEngine";
 import { LOCAL_ML_MAX_INPUT_BYTES } from "./localMlCleaner";
 
-const CLEANED_STORAGE_DIR = path.resolve(process.cwd(), "storage", "cleaned");
+const CLEANED_STORAGE_DIR = process.env.VERCEL
+  ? path.resolve("/tmp", "fireline-storage", "cleaned")
+  : path.resolve(process.cwd(), "storage", "cleaned");
 const CLI_TIMEOUT_MS = 90_000;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 const STATUS_CACHE_TTL_MS = 15_000;

@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "buildCommand": "npm run build && npm run build:api",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "storage/**",
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    { "source": "/health", "destination": "/api/index?__path=/health" },
+    { "source": "/ready", "destination": "/api/index?__path=/ready" },
+    { "source": "/v1/:path*", "destination": "/api/index?__path=/v1/:path*" },
+    { "source": "/((?!api/|assets/|.*\\..*).*)", "destination": "/index.html" }
+  ]
+}
