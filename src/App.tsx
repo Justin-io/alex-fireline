@@ -45,6 +45,7 @@ import {
 import { AlexPanel, type AlexNavTarget, type AlexPanelHandle } from "./components/AlexPanel";
 import type { AlexControlAction } from "./core/alexControl";
 import type { LiveClientState } from "./lib/geminiLiveClient";
+import { createWebGpuDatasetEngine, type WebGpuComputeSummary } from "./lib/webgpuEngine";
 import { ToggleSwitch } from "./components/ToggleSwitch";
 import { OverviewView } from "./views/OverviewView";
 import { CommandMapView } from "./views/CommandMapView";
@@ -162,6 +163,46 @@ export default function App() {
   const [runsFull, setRunsFull] = useState<Record<string, SimulationRun>>({});
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [riskLayer, setRiskLayer] = useState<number[]>([]);
+  const [gpuSummary, setGpuSummary] = useState<WebGpuComputeSummary | null>(null);
+  const gpuEngineRef = React.useRef<ReturnType<typeof createWebGpuDatasetEngine> | null>(null);
+
+  useEffect(() => {
+    const engine = createWebGpuDatasetEngine();
+    gpuEngineRef.current = engine;
+    return () => {
+      engine.dispose();
+      gpuEngineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!dataset) return;
+    const engine = gpuEngineRef.current;
+    if (!engine) return;
+    const activeRunObj = activeRunId ? runsFull[activeRunId] : null;
+    const wx = activeRunObj?.scenario.weather ?? dataset.weatherSeries?.[0];
+    if (!wx) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void engine
+        .uploadAndCompute(dataset, {
+          temperatureC: wx.temperatureC,
+          relativeHumidityPct: wx.relativeHumidityPct,
+          windSpeedMps: wx.windSpeedMps,
+          windFromDeg: wx.windFromDeg,
+          fuelMoistureMultiplier: activeRunObj?.scenario.fuelMoistureMultiplier ?? 0.85,
+        })
+        .then((res) => {
+          if (cancelled || !res) return;
+          setRiskLayer(res.risk);
+          setGpuSummary(res.summary);
+        });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [dataset, activeRunId, runsFull]);
   const [comparisons, setComparisons] = useState<ScenarioComparisonResult[]>([]);
   const [missions, setMissions] = useState<MissionRecord[]>([]);
   const [agentTasks, setAgentTasks] = useState<AgentTaskRecord[]>([]);
@@ -780,6 +821,7 @@ export default function App() {
             missions={missions}
             providers={providersPayload?.providers ?? []}
             datasetReadiness={dataset.readiness.status}
+            gpuSummary={gpuSummary}
             offlineMode={offlineMode}
             dark={dark}
             onNavigate={navigateTo}

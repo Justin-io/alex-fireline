@@ -72,6 +72,7 @@
     margin: 0;
     padding: 0;
     overflow-x: clip;
+    overscroll-behavior-y: contain;
     transition:
       background-color 320ms var(--ease-fluid),
       color 320ms var(--ease-fluid);
@@ -95,6 +96,7 @@
   input,
   select,
   textarea {
+    touch-action: manipulation;
     transition:
       background-color 220ms var(--ease-fluid),
       border-color 220ms var(--ease-fluid),
@@ -117,6 +119,11 @@
 
 .tnum {
   font-variant-numeric: tabular-nums;
+}
+
+.perf-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 280px;
 }
 
 /* Sculpted Smooth-Curved Surfaces */

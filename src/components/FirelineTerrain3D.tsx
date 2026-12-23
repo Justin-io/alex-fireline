@@ -839,25 +839,30 @@ export function FirelineTerrain3D({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareGl();
+    const isMobile =
+      window.matchMedia?.("(pointer: coarse)")?.matches === true ||
+      window.innerWidth < 768;
     const width = Math.max(320, container.clientWidth);
     const height = Math.max(300, container.clientHeight);
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: "high-performance",
+      antialias: !isSoftwareGl && !isMobile,
+      powerPreference: isMobile ? "low-power" : "high-performance",
       alpha: false,
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.enabled = !isSoftwareGl && window.innerWidth >= 640;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
 
     const applyQuality = (style: RenderStylePreset) => {
-      const baseDpr = isSoftwareGl ? 0.75 : Math.min(window.devicePixelRatio || 1, 2);
+      const baseDpr = isSoftwareGl
+        ? 0.75
+        : Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
       const scale = style === "realistic" ? 1.0 : style === "voxel" ? 0.65 : 0.42;
       renderer.setPixelRatio(Math.max(0.35, baseDpr * scale));
       renderer.domElement.style.imageRendering = style === "realistic" ? "auto" : "pixelated";

@@ -37,7 +37,7 @@ import {
   stepSessionTick,
 } from "../src/core/windShiftMission";
 import { buildAnalystExamplesFromRuns, AdaptionDatasetBundle } from "../src/core/adaption";
-import { snapScenarioToDataset } from "../src/core/presets";
+import { createScenarioConfig, snapScenarioToDataset } from "../src/core/presets";
 import type { CleanedDatasetRecord } from "../src/core/dataCleaner";
 import { loadCachedRealDatasets } from "./realGeoIngest";
 import { loadCoreBlackoutDataset } from "./coreDataset";
@@ -273,8 +273,45 @@ export class FirelineStore {
         outcome: "COMPLETED",
         detail: `Loaded ${this.datasets.size} dataset(s) from storage/datasets.`,
       });
+      this.bootstrapBaselineComparison();
     }
     this.persist();
+  }
+
+  private bootstrapBaselineComparison() {
+    if (this.comparisons.size > 0 || this.runs.size > 0) return;
+    const primary = this.getPrimaryDataset();
+    if (!primary || !Array.isArray(primary.weatherSeries) || primary.weatherSeries.length === 0) return;
+
+    // Pick peak real observed fire-weather slice (highest temp / lowest RH) with zero mock values.
+    const peakWx = primary.weatherSeries.reduce((best, cur) => {
+      const score = (w: typeof cur) => w.temperatureC - w.relativeHumidityPct * 0.25 + w.windSpeedMps * 0.6;
+      return score(cur) > score(best) ? cur : best;
+    }, primary.weatherSeries[0]);
+
+    const baseScenario = createScenarioConfig({
+      scenarioId: "SCN-REAL-BASE01",
+      name: `${primary.name} — Peak Observed Conditions`,
+      datasetVersionId: primary.datasetVersionId,
+      durationMinutes: 180,
+      weather: {
+        windSpeedMps: peakWx.windSpeedMps,
+        windFromDeg: peakWx.windFromDeg,
+        temperatureC: peakWx.temperatureC,
+        relativeHumidityPct: peakWx.relativeHumidityPct,
+        precipitationMmPerHr: peakWx.precipitationMmPerHr,
+        windShiftPerHourDeg: 4,
+      },
+      fuelMoistureMultiplier: 0.85,
+      strategyId: "OPTIMISED_L3",
+      randomSeed: 41027,
+    });
+
+    try {
+      this.runFairComparison(baseScenario, "system:bootstrap");
+    } catch {
+      // Non-fatal: keep real datasets available even if initial baseline run fails.
+    }
   }
 
   persist() {

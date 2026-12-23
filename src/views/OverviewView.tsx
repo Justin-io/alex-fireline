@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { ArrowRight, Play, Satellite, ShieldAlert } from "lucide-react";
+import { ArrowRight, Cpu, Play, Satellite, ShieldAlert } from "lucide-react";
 import {
   DomainEvent,
   MissionRecord,
@@ -8,6 +8,7 @@ import {
   SimulationRun,
 } from "../core/contracts";
 import { EChartBox } from "../components/EChartBox";
+import type { WebGpuComputeSummary } from "../lib/webgpuEngine";
 
 interface OverviewViewProps {
   activeRun: SimulationRun | null;
@@ -16,6 +17,7 @@ interface OverviewViewProps {
   missions: MissionRecord[];
   providers: ProviderDescriptor[];
   datasetReadiness: string;
+  gpuSummary?: WebGpuComputeSummary | null;
   offlineMode: boolean;
   dark: boolean;
   onNavigate: (view: string) => void;
@@ -28,6 +30,7 @@ export function OverviewView({
   missions,
   providers,
   datasetReadiness,
+  gpuSummary,
   offlineMode,
   dark,
   onNavigate,
@@ -158,11 +161,21 @@ export function OverviewView({
         </div>
       </div>
 
-      <div className="flex items-start gap-3 px-4 py-3 surface-terrain text-xs text-[var(--ink-secondary)]">
-        <Satellite className="w-4 h-4 shrink-0 mt-0.5 text-[var(--sage-strong)]" />
-        <p>
-          Authoritative dataset active (<span className="font-mono text-[var(--ink)]">{activeRun?.datasetVersionId ?? "REAL-NILGIRIS-2026"}</span>): real terrain, roads, water &amp; assets ingested from storage/datasets. All spread physics &amp; A/B/C optimisation metrics are computed deterministically.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 surface-terrain text-xs text-[var(--ink-secondary)]">
+        <div className="flex items-start gap-3">
+          <Satellite className="w-4 h-4 shrink-0 mt-0.5 text-[var(--sage-strong)]" />
+          <p>
+            Authoritative dataset active (<span className="font-mono text-[var(--ink)]">{activeRun?.datasetVersionId ?? "REAL-NILGIRIS-2026"}</span>): real terrain, roads, water &amp; assets ingested from storage/datasets. All spread physics &amp; A/B/C optimisation metrics are computed deterministically.
+          </p>
+        </div>
+        {gpuSummary && (
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--sage)] bg-[var(--sage-soft)] text-[10px] font-mono tnum text-[var(--sage-strong)] shrink-0 self-start sm:self-center">
+            <Cpu className="w-3 h-3" />
+            <span>
+              {gpuSummary.backend === "webgpu" ? "WebGPU" : "CPU Fallback"} · {gpuSummary.burnableCells}/{gpuSummary.totalCells} cells · {(gpuSummary.uploadedBytes / 1024).toFixed(0)} KB · {gpuSummary.computeMs}ms · peak {gpuSummary.peakRosMPerMin} m/min
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Primary KPI Strip */}
@@ -234,7 +247,7 @@ export function OverviewView({
       </div>
 
       {/* Main Analytics Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 perf-card">
         <section className="lg:col-span-2 surface p-4">
           <div className="flex items-center justify-between mb-2">
             <div>
@@ -279,7 +292,7 @@ export function OverviewView({
       </div>
 
       {/* Bottom Split: Provider Readiness + Recent Events */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 perf-card">
         <section className="surface p-4">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold font-display text-[var(--ink)]">
