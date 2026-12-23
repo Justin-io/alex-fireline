@@ -45,13 +45,12 @@ flowchart LR
 **Prerequisites:** Node.js 20+, npm 9+ (Python 3 optional, only for retraining ML artifacts).
 
 ```bash
-npm install --legacy-peer-deps
+npm install
 cp .env.example .env
 # Populate needed keys in .env (server-side only; never commit .env)
 npm run dev
 ```
 
-- `--legacy-peer-deps` is required because `vite@8` lists an optional peer range for `esbuild` newer than the pinned `esbuild@^0.25.0`.
 - Server listens on `http://localhost:3000` (REST API, SPA, and WebSocket `/ws/gemini-live`).
 
 ### Scripts
