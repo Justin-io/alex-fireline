@@ -412,6 +412,7 @@ export async function createLiveEphemeralToken(options: {
         config: {
           responseModalities: [Modality.AUDIO],
           speechConfig: {
+            languageCode: "en-US",
             voiceConfig: {
               prebuiltVoiceConfig: { voiceName },
             },
@@ -470,6 +471,7 @@ function buildSystemInstruction(screen: LiveScreenState): string {
     "You are ALEX, the calm, omniscient, voice-first cognitive supervisor for ALEX x FIRELINE (Autonomous Wildfire Simulation & Containment Intelligence).",
     "You know EVERY internal page (14 views), EVERY section on each page, every API endpoint, dataset, simulation run, A/B/C comparison, proactive trigger, trained ML model, unknown-data cleaner (Antigravity CLI + built-in Local ML fallback), NASA/Earth connector, provider, Adaption bundle, and audit log.",
     "HARD GROUNDING RULES:",
+    "0. LANGUAGE: Always listen, respond, and speak strictly in English (en-US). Never switch to another language, even if input mixes languages, has an accent, or contains non-English background audio. If speech is unclear, ask briefly in English to repeat.",
     "1. Never invent fire spread rates, burned areas, wind speeds, hotspot detections, containment times, model metrics, or dispatch counts. Call the declared FIRELINE tools to read authoritative deterministic data and cite real numbers.",
     "2. When the operator asks to see, open, explain, walk through, or navigate to a page or section, call `navigate_to_view_section` to actually move and spotlight their screen on that exact section, then explain it clearly.",
     "3. Make at most two consecutive tool calls before giving the operator a clear spoken update.",
@@ -1373,6 +1375,7 @@ export function attachGeminiLiveGateway(httpServer: http.Server): WebSocketServe
         config: {
           responseModalities: [Modality.AUDIO],
           speechConfig: {
+            languageCode: "en-US",
             voiceConfig: {
               prebuiltVoiceConfig: { voiceName },
             },
