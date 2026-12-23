@@ -3,7 +3,13 @@ import fs from "fs";
 import path from "path";
 import { z } from "zod";
 import { store, sha256Hex } from "./store";
-import { getLiveGatewayStatus } from "./liveGateway";
+import {
+  LIVE_PRESET_VOICES,
+  LIVE_TOOL_NAMES,
+  createLiveEphemeralToken,
+  executeLiveToolCall,
+  getLiveGatewayStatus,
+} from "./liveGateway";
 import {
   generateFirelineAnalystReport,
   getProviderDescriptors,
@@ -1390,6 +1396,87 @@ app.get("/v1/runs/:runId/cells/:row/:col", (req, res) => {
 // ---- Gemini Live 2-Way Gateway Status ----
 app.get("/v1/live/status", (_req, res) => {
   res.json(getLiveGatewayStatus());
+});
+
+app.post("/v1/live/token", async (req, res) => {
+  const schema = z.object({
+    runId: z.string().max(120).nullable().optional(),
+    datasetId: z.string().max(120).nullable().optional(),
+    view: z.string().max(64).nullable().optional(),
+    section: z.string().max(120).nullable().optional(),
+    voice: z.enum(LIVE_PRESET_VOICES).optional(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid live token request", issues: parsed.error.issues });
+    return;
+  }
+  const status = getLiveGatewayStatus();
+  if (status.offlineMode) {
+    res.status(503).json({ error: "Offline mode enabled; Gemini Live is disabled." });
+    return;
+  }
+  if (!status.configured) {
+    res.status(503).json({ error: "GEMINI_API_KEY is not configured on the server." });
+    return;
+  }
+  try {
+    const tokenPayload = await createLiveEphemeralToken({
+      runId: parsed.data.runId ?? null,
+      datasetId: parsed.data.datasetId ?? null,
+      view: parsed.data.view ?? null,
+      section: parsed.data.section ?? null,
+      voiceName: parsed.data.voice ?? "Zephyr",
+    });
+    res.setHeader("Cache-Control", "no-store");
+    res.json(tokenPayload);
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : "Failed to mint Gemini Live ephemeral token",
+    });
+  }
+});
+
+app.post("/v1/live/tool", (req, res) => {
+  const schema = z.object({
+    id: z.string().max(120).optional(),
+    name: z.string().min(1).max(80),
+    args: z.record(z.string(), z.unknown()).optional(),
+    runId: z.string().max(120).nullable().optional(),
+    datasetId: z.string().max(120).nullable().optional(),
+    view: z.string().max(64).nullable().optional(),
+    section: z.string().max(120).nullable().optional(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid live tool request", issues: parsed.error.issues });
+    return;
+  }
+  if (!LIVE_TOOL_NAMES.has(parsed.data.name)) {
+    res.status(400).json({ error: `Unknown live tool: ${parsed.data.name}` });
+    return;
+  }
+  const env = executeLiveToolCall(parsed.data.name, parsed.data.args ?? {}, {
+    activeRunId: parsed.data.runId ?? null,
+    activeDatasetId: parsed.data.datasetId ?? null,
+    currentView: parsed.data.view ?? null,
+    currentSection: parsed.data.section ?? null,
+  });
+  res.json({
+    id: parsed.data.id ?? "",
+    name: parsed.data.name,
+    status: env.status,
+    retryable: env.retryable,
+    message: env.message,
+    runId: env.run_id ?? null,
+    suggestedView: env.suggestedView ?? null,
+    suggestedSection: env.suggestedSection ?? null,
+    sectionTitle: env.sectionTitle ?? null,
+    headingMatch: env.headingMatch ?? null,
+    controlActions: env.controlActions ?? null,
+    data: env.data,
+    evidenceRefs: env.evidence_refs,
+  });
 });
 
 // ---- Providers & Routing Endpoints ----

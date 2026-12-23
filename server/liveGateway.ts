@@ -33,6 +33,26 @@ export const LIVE_PRESET_VOICES = ["Zephyr", "Kore", "Puck", "Charon", "Fenrir",
 
 let cachedLiveAi: GoogleGenAI | null = null;
 let cachedLiveKey: string | null = null;
+let cachedTokenAi: GoogleGenAI | null = null;
+let cachedTokenKey: string | null = null;
+
+function getTokenGeminiClient(): GoogleGenAI | null {
+  const key = readConfiguredGeminiKey();
+  if (!key) return null;
+  if (!cachedTokenAi || cachedTokenKey !== key) {
+    cachedTokenKey = key;
+    cachedTokenAi = new GoogleGenAI({
+      apiKey: key,
+      apiVersion: "v1alpha",
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
+      },
+    });
+  }
+  return cachedTokenAi;
+}
 
 function readConfiguredGeminiKey(): string | null {
   const key = process.env.GEMINI_API_KEY?.trim() ?? "";
@@ -309,9 +329,14 @@ export const LIVE_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   },
 ];
 
+export const LIVE_TOOL_NAMES = new Set<string>(
+  LIVE_TOOL_DECLARATIONS.map((t) => t.name).filter((n): n is string => Boolean(n)),
+);
+
 export interface LiveGatewayStatus {
   modelId: string;
   wsPath: string;
+  transport: "direct-ephemeral" | "server-ws";
   configured: boolean;
   offlineMode: boolean;
   status: "READY" | "AWAITING_CREDENTIALS" | "OFFLINE";
@@ -333,6 +358,7 @@ export function getLiveGatewayStatus(): LiveGatewayStatus {
   return {
     modelId: DEFAULT_LIVE_MODEL,
     wsPath: LIVE_WS_PATH,
+    transport: process.env.VERCEL ? "direct-ephemeral" : "server-ws",
     configured,
     offlineMode,
     status: offlineMode ? "OFFLINE" : configured ? "READY" : "AWAITING_CREDENTIALS",
@@ -348,6 +374,81 @@ export function getLiveGatewayStatus(): LiveGatewayStatus {
     })),
     sessionCount: activeSessions,
   };
+}
+
+export async function createLiveEphemeralToken(options: {
+  runId: string | null;
+  datasetId: string | null;
+  view: string | null;
+  section: string | null;
+  voiceName: string;
+}): Promise<{
+  token: string;
+  modelId: string;
+  voiceName: string;
+  apiVersion: "v1alpha";
+  expireTime: string;
+}> {
+  if (store.offlineMode) {
+    throw new Error("Offline mode enabled; Gemini Live is disabled.");
+  }
+  const tokenAi = getTokenGeminiClient();
+  if (!tokenAi) {
+    throw new Error("GEMINI_API_KEY is not configured on the server.");
+  }
+  const voiceName = (LIVE_PRESET_VOICES as readonly string[]).includes(options.voiceName)
+    ? options.voiceName
+    : "Zephyr";
+  const expireTime = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+  const newSessionExpireTime = new Date(Date.now() + 2 * 60 * 1000).toISOString();
+
+  const token = await tokenAi.authTokens.create({
+    config: {
+      uses: 1,
+      expireTime,
+      newSessionExpireTime,
+      liveConnectConstraints: {
+        model: `models/${DEFAULT_LIVE_MODEL}`,
+        config: {
+          responseModalities: [Modality.AUDIO],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
+          },
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          systemInstruction: buildSystemInstruction({
+            activeRunId: options.runId,
+            activeDatasetId: options.datasetId,
+            currentView: options.view,
+            currentSection: options.section,
+          }),
+          tools: [{ functionDeclarations: LIVE_TOOL_DECLARATIONS }],
+        },
+      },
+    },
+  });
+
+  if (!token?.name || !token.name.startsWith("auth_tokens/")) {
+    throw new Error("Gemini API did not return a valid ephemeral auth token.");
+  }
+
+  return {
+    token: token.name,
+    modelId: DEFAULT_LIVE_MODEL,
+    voiceName,
+    apiVersion: "v1alpha",
+    expireTime,
+  };
+}
+
+export function executeLiveToolCall(
+  name: string,
+  args: Record<string, unknown>,
+  screen: LiveScreenState,
+) {
+  return executeLiveTool(name, args, screen);
 }
 
 interface LiveScreenState {

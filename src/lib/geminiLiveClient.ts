@@ -3,6 +3,8 @@
 // - Output: 24 kHz mono PCM scheduled gaplessly on a dedicated AudioContext with instant barge-in flush.
 // - Connects strictly to same-origin /ws/gemini-live — API key never enters browser code.
 
+import { api } from "./api";
+
 export type LiveClientState =
   | "IDLE"
   | "CONNECTING"
@@ -101,8 +103,24 @@ function computeRms(samples: Float32Array): number {
   return Math.min(1, Math.sqrt(sum / samples.length) * 3.2);
 }
 
+interface DirectLiveSessionLike {
+  sendRealtimeInput(input: { audio?: { data: string; mimeType: string }; text?: string }): void;
+  sendToolResponse(input: {
+    functionResponses: Array<{ id?: string; name: string; response: Record<string, unknown> }>;
+  }): void;
+  close(): void;
+}
+
 export class GeminiLiveClient {
   private ws: WebSocket | null = null;
+  private directSession: DirectLiveSessionLike | null = null;
+  private connectGen = 0;
+  private screen: {
+    runId: string | null;
+    datasetId: string | null;
+    view: string | null;
+    section: string | null;
+  } = { runId: null, datasetId: null, view: null, section: null };
   private inputCtx: AudioContext | null = null;
   private outputCtx: AudioContext | null = null;
   private micStream: MediaStream | null = null;
@@ -147,24 +165,21 @@ export class GeminiLiveClient {
     section?: string | null;
     voice: string;
     enableMic?: boolean;
+    transport?: "direct-ephemeral" | "server-ws";
   }): Promise<void> {
     this.disconnect();
     this.endedNotified = false;
     this.pendingModelEnd = null;
+    this.screen = {
+      runId: options.runId,
+      datasetId: options.datasetId ?? null,
+      view: options.view ?? null,
+      section: options.section ?? null,
+    };
     if (this.pendingEndTimer !== null) {
       window.clearTimeout(this.pendingEndTimer);
       this.pendingEndTimer = null;
     }
-    this.setState("CONNECTING", "Connecting to server Gemini Live gateway...");
-
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const params = new URLSearchParams();
-    if (options.runId) params.set("runId", options.runId);
-    if (options.datasetId) params.set("datasetId", options.datasetId);
-    if (options.view) params.set("view", options.view);
-    if (options.section) params.set("section", options.section);
-    if (options.voice) params.set("voice", options.voice);
-    const wsUrl = `${protocol}//${window.location.host}/ws/gemini-live?${params.toString()}`;
 
     // Initialize dedicated 24 kHz output context inside user gesture handler.
     try {
@@ -177,6 +192,32 @@ export class GeminiLiveClient {
     } catch {
       this.outputCtx = null;
     }
+
+    let transport = options.transport;
+    if (!transport) {
+      try {
+        const status = await api.getLiveStatus();
+        transport = status.transport ?? "server-ws";
+      } catch {
+        transport = "server-ws";
+      }
+    }
+
+    if (transport === "direct-ephemeral") {
+      await this.connectDirect(options);
+      return;
+    }
+
+    this.setState("CONNECTING", "Connecting to server Gemini Live gateway...");
+
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const params = new URLSearchParams();
+    if (options.runId) params.set("runId", options.runId);
+    if (options.datasetId) params.set("datasetId", options.datasetId);
+    if (options.view) params.set("view", options.view);
+    if (options.section) params.set("section", options.section);
+    if (options.voice) params.set("voice", options.voice);
+    const wsUrl = `${protocol}//${window.location.host}/ws/gemini-live?${params.toString()}`;
 
     const ws = new WebSocket(wsUrl);
     this.ws = ws;
@@ -332,6 +373,200 @@ export class GeminiLiveClient {
     };
   }
 
+  private async connectDirect(options: {
+    runId: string | null;
+    datasetId?: string | null;
+    view?: string | null;
+    section?: string | null;
+    voice: string;
+    enableMic?: boolean;
+  }): Promise<void> {
+    const gen = ++this.connectGen;
+    this.setState("CONNECTING", "Minting single-use Gemini Live token...");
+    try {
+      const tokenPayload = await api.createLiveToken({
+        runId: options.runId,
+        datasetId: options.datasetId ?? null,
+        view: options.view ?? null,
+        section: options.section ?? null,
+        voice: options.voice,
+      });
+      if (gen !== this.connectGen) return;
+
+      const { GoogleGenAI, Modality } = await import("@google/genai");
+      if (gen !== this.connectGen) return;
+      const client = new GoogleGenAI({
+        apiKey: tokenPayload.token,
+        httpOptions: { apiVersion: tokenPayload.apiVersion },
+      });
+
+      let closed = false;
+      const session = await client.live.connect({
+        model: tokenPayload.modelId,
+        config: {
+          responseModalities: [Modality.AUDIO],
+        },
+        callbacks: {
+          onopen: () => {
+            // Authoritative CONNECTED emitted after live.connect() resolves.
+          },
+          onmessage: (message) => {
+            if (closed) return;
+            const content = message.serverContent;
+            if (content?.interimInputTranscription?.text) {
+              this.callbacks.onInputTranscript(content.interimInputTranscription.text, true);
+            }
+            if (content?.inputTranscription?.text) {
+              this.callbacks.onInputTranscript(content.inputTranscription.text, false);
+            }
+            if (content?.outputTranscription?.text) {
+              if (this.pendingModelEnd) this.pendingModelEnd.sawOutputAfterTool = true;
+              this.callbacks.onOutputTranscript(content.outputTranscription.text);
+            }
+            const parts = content?.modelTurn?.parts ?? [];
+            for (const part of parts) {
+              if (part.inlineData?.data) {
+                if (this.pendingModelEnd) this.pendingModelEnd.sawOutputAfterTool = true;
+                this.playOutputChunk(part.inlineData.data);
+              } else if (part.text) {
+                if (this.pendingModelEnd) this.pendingModelEnd.sawOutputAfterTool = true;
+                this.callbacks.onOutputTranscript(part.text);
+              }
+            }
+            if (content?.interrupted) {
+              this.flushOutput();
+              this.callbacks.onInterrupted("Audio output interrupted (active FIRELINE simulation unaffected).");
+            }
+            if (content?.turnComplete) {
+              this.callbacks.onOutputLevel(0);
+              this.callbacks.onTurnComplete();
+              if (this.pendingModelEnd && this.pendingModelEnd.sawOutputAfterTool) {
+                this.scheduleDrainAndClose();
+              }
+            }
+            if (message.goAway) {
+              this.setState("RECONNECTING", "Gemini Live session window ending soon. Reconnect to continue.");
+            }
+            const calls = message.toolCall?.functionCalls ?? [];
+            if (calls.length > 0 && this.directSession) {
+              void (async () => {
+                const responses: Array<{ id?: string; name: string; response: Record<string, unknown> }> = [];
+                for (const call of calls) {
+                  const callName = call.name ?? "unknown";
+                  const callArgs = (call.args ?? {}) as Record<string, unknown>;
+                  this.callbacks.onToolCall({ id: call.id ?? "", name: callName, args: callArgs });
+                  try {
+                    const res = await api.executeLiveTool({
+                      id: call.id,
+                      name: callName,
+                      args: callArgs,
+                      runId: this.screen.runId,
+                      datasetId: this.screen.datasetId,
+                      view: this.screen.view,
+                      section: this.screen.section,
+                    });
+                    if (res.runId) this.screen.runId = res.runId;
+                    if (res.suggestedView) this.screen.view = res.suggestedView;
+                    if (res.suggestedSection) this.screen.section = res.suggestedSection;
+                    this.callbacks.onToolResult({
+                      id: res.id,
+                      name: res.name,
+                      status: res.status,
+                      message: res.message,
+                      suggestedView: res.suggestedView ?? undefined,
+                      suggestedSection: res.suggestedSection ?? undefined,
+                      sectionTitle: res.sectionTitle ?? undefined,
+                      headingMatch: res.headingMatch ?? undefined,
+                      controlActions: res.controlActions ?? undefined,
+                      runId: res.runId ?? undefined,
+                      evidenceRefs: res.evidenceRefs,
+                    });
+                    if (callName === "end_live_session" && res.status === "ok") {
+                      const reason =
+                        typeof res.data.reason === "string"
+                          ? res.data.reason
+                          : "Operator requested end of live session";
+                      this.stopMic();
+                      this.pendingModelEnd = { reason, sawOutputAfterTool: false };
+                      this.setState("ENDING", "ALEX is closing the live session after completing its sign-off.");
+                      this.callbacks.onSessionEnding?.({
+                        by: "model",
+                        reason,
+                        message: "ALEX is closing the live session after completing its sign-off.",
+                      });
+                      if (this.pendingEndTimer !== null) window.clearTimeout(this.pendingEndTimer);
+                      this.pendingEndTimer = window.setTimeout(() => this.finalizeModelEnd(), 8500);
+                    }
+                    responses.push({
+                      id: call.id,
+                      name: callName,
+                      response: {
+                        status: res.status,
+                        retryable: res.retryable,
+                        message: res.message,
+                        run_id: res.runId,
+                        data: res.data,
+                        evidence_refs: res.evidenceRefs,
+                      },
+                    });
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : "Tool execution failed";
+                    responses.push({
+                      id: call.id,
+                      name: callName,
+                      response: { status: "error", retryable: true, message: msg, data: {}, evidence_refs: [] },
+                    });
+                  }
+                }
+                if (!closed && this.directSession) {
+                  this.directSession.sendToolResponse({ functionResponses: responses });
+                }
+              })();
+            }
+          },
+          onerror: (ev) => {
+            if (!closed) {
+              const msg = ev && typeof ev === "object" && "message" in ev ? String((ev as { message?: unknown }).message) : "Direct Gemini Live WebSocket error.";
+              this.callbacks.onError("LIVE_DIRECT_ERROR", msg, true);
+            }
+          },
+          onclose: () => {
+            closed = true;
+            this.directSession = null;
+            this.stopMic();
+            this.flushOutput();
+            if (
+              this.state !== "OFFLINE" &&
+              this.state !== "AWAITING_CREDENTIALS" &&
+              this.state !== "ERROR" &&
+              this.state !== "IDLE"
+            ) {
+              this.setState("CLOSED", "Live voice session closed.");
+            }
+          },
+        },
+      });
+
+      if (gen !== this.connectGen) {
+        try {
+          session.close();
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      this.directSession = session as unknown as DirectLiveSessionLike;
+      this.setState("CONNECTED", `Connected directly to ${tokenPayload.modelId} (${tokenPayload.voiceName}, ephemeral token).`);
+      if (options.enableMic !== false) {
+        void this.startMic();
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to open direct Gemini Live session.";
+      this.setState("ERROR", msg);
+      this.callbacks.onError("LIVE_TOKEN_ERROR", msg, true);
+    }
+  }
+
   public async startMic(): Promise<boolean> {
     if (this.micActive || this.micStarting) return this.micActive;
     this.micStarting = true;
@@ -369,7 +604,9 @@ export class GeminiLiveClient {
       this.processorNode = processor;
 
       processor.onaudioprocess = (ev) => {
-        if (!this.ws || this.ws.readyState !== WebSocket.OPEN || this.muted) {
+        const wsReady = this.ws && this.ws.readyState === WebSocket.OPEN;
+        const directReady = this.directSession !== null;
+        if ((!wsReady && !directReady) || this.muted) {
           this.callbacks.onMicLevel(0);
           return;
         }
@@ -378,7 +615,13 @@ export class GeminiLiveClient {
         this.callbacks.onMicLevel(level);
         const resampled = resampleFloat32(raw, inputCtx.sampleRate, TARGET_INPUT_RATE);
         const b64 = float32ToInt16Base64(resampled);
-        this.ws.send(JSON.stringify({ type: "audio", data: b64 }));
+        if (directReady && this.directSession) {
+          this.directSession.sendRealtimeInput({
+            audio: { data: b64, mimeType: "audio/pcm;rate=16000" },
+          });
+        } else if (wsReady && this.ws) {
+          this.ws.send(JSON.stringify({ type: "audio", data: b64 }));
+        }
       };
 
       // Route through a zero-gain sink so onaudioprocess fires without local mic feedback!
@@ -435,9 +678,13 @@ export class GeminiLiveClient {
   }
 
   public sendText(text: string): boolean {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     const trimmed = text.trim();
     if (!trimmed) return false;
+    if (this.directSession) {
+      this.directSession.sendRealtimeInput({ text: trimmed });
+      return true;
+    }
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     this.ws.send(JSON.stringify({ type: "text", text: trimmed }));
     return true;
   }
@@ -446,6 +693,10 @@ export class GeminiLiveClient {
     runId: string | null,
     extra?: { datasetId?: string | null; view?: string | null; section?: string | null },
   ) {
+    if (runId !== undefined && runId !== null) this.screen.runId = runId;
+    if (extra?.datasetId !== undefined) this.screen.datasetId = extra.datasetId;
+    if (extra?.view !== undefined) this.screen.view = extra.view;
+    if (extra?.section !== undefined) this.screen.section = extra.section;
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     this.ws.send(JSON.stringify({ type: "context", runId, ...(extra ?? {}) }));
   }
@@ -561,6 +812,7 @@ export class GeminiLiveClient {
   }
 
   public disconnect() {
+    this.connectGen++;
     if (this.pendingEndTimer !== null) {
       window.clearTimeout(this.pendingEndTimer);
       this.pendingEndTimer = null;
@@ -568,6 +820,14 @@ export class GeminiLiveClient {
     this.pendingModelEnd = null;
     this.stopMic();
     this.flushOutput();
+    if (this.directSession) {
+      try {
+        this.directSession.close();
+      } catch {
+        // ignore
+      }
+      this.directSession = null;
+    }
     if (this.ws) {
       try {
         if (this.ws.readyState === WebSocket.OPEN) {

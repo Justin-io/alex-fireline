@@ -360,6 +360,7 @@ export const AlexPanel = React.forwardRef<AlexPanelHandle, AlexPanelProps>(funct
       section: activeSection,
       voice: selectedVoice,
       enableMic: true,
+      transport: gatewayStatus?.transport,
     });
   };
 

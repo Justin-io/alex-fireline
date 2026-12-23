@@ -322,6 +322,7 @@ export interface SystemStatus {
 export interface LiveGatewayStatusPayload {
   modelId: string;
   wsPath: string;
+  transport?: "direct-ephemeral" | "server-ws";
   configured: boolean;
   offlineMode: boolean;
   status: "READY" | "AWAITING_CREDENTIALS" | "OFFLINE";
@@ -333,6 +334,30 @@ export interface LiveGatewayStatusPayload {
   voices: string[];
   tools: Array<{ name: string; description: string }>;
   sessionCount: number;
+}
+
+export interface LiveEphemeralTokenPayload {
+  token: string;
+  modelId: string;
+  voiceName: string;
+  apiVersion: "v1alpha";
+  expireTime: string;
+}
+
+export interface LiveToolResultPayload {
+  id: string;
+  name: string;
+  status: string;
+  retryable: boolean;
+  message: string;
+  runId: string | null;
+  suggestedView: string | null;
+  suggestedSection: string | null;
+  sectionTitle: string | null;
+  headingMatch: string | null;
+  controlActions: import("../core/alexControl").AlexControlAction[] | null;
+  data: Record<string, unknown>;
+  evidenceRefs: string[];
 }
 
 export interface ProvidersPayload {
@@ -653,6 +678,30 @@ export const api = {
   getEvents: () => reqJson<{ items: DomainEvent[] }>("/v1/events"),
   getProviders: () => reqJson<ProvidersPayload>("/v1/providers"),
   getLiveStatus: () => reqJson<LiveGatewayStatusPayload>("/v1/live/status"),
+  createLiveToken: (payload: {
+    runId?: string | null;
+    datasetId?: string | null;
+    view?: string | null;
+    section?: string | null;
+    voice?: string;
+  }) =>
+    reqJson<LiveEphemeralTokenPayload>("/v1/live/token", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  executeLiveTool: (payload: {
+    id?: string;
+    name: string;
+    args?: Record<string, unknown>;
+    runId?: string | null;
+    datasetId?: string | null;
+    view?: string | null;
+    section?: string | null;
+  }) =>
+    reqJson<LiveToolResultPayload>("/v1/live/tool", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   getAdaptionStatus: () => reqJson<AdaptionStatusPayload>("/v1/adaption/status"),
   prepareAdaptionDataset: () =>
     reqJson<Record<string, unknown>>("/v1/adaption/datasets/prepare", { method: "POST" }),
