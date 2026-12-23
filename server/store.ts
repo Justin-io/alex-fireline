@@ -308,7 +308,7 @@ export class FirelineStore {
     });
 
     try {
-      this.runFairComparison(baseScenario, "system:bootstrap");
+      this.runFairComparison(baseScenario, "system:bootstrap", "CMP-REAL-BASE01");
     } catch {
       // Non-fatal: keep real datasets available even if initial baseline run fails.
     }
@@ -481,13 +481,13 @@ export class FirelineStore {
     return run;
   }
 
-  runFairComparison(baseScenarioInput: ScenarioConfig, actor = "operator") {
+  runFairComparison(baseScenarioInput: ScenarioConfig, actor = "operator", fixedComparisonId?: string) {
     const dataset = this.datasets.get(baseScenarioInput.datasetVersionId);
     if (!dataset) {
       throw new Error(`Dataset version ${baseScenarioInput.datasetVersionId} not found`);
     }
     const baseScenario = snapScenarioToDataset(dataset, baseScenarioInput);
-    const comparisonId = makeId("CMP");
+    const comparisonId = fixedComparisonId ?? makeId("CMP");
     const { comparison, runs } = compareScenariosFairly({
       dataset,
       baseScenario,

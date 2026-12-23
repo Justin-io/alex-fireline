@@ -325,8 +325,8 @@ export default function App() {
           if (item) map[item.runId] = item;
         }
         setRunsFull((prev) => ({ ...prev, ...map }));
-        const riskRes = await api.getRunRisk(initialRunId);
-        setRiskLayer(riskRes.risk);
+        const riskRes = await api.getRunRisk(initialRunId).catch(() => ({ risk: [] as number[] }));
+        if (riskRes.risk.length > 0) setRiskLayer(riskRes.risk);
       }
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Failed to load FIRELINE workspace");
